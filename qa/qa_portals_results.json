@@ -1,0 +1,832 @@
+{
+ "results": [
+  {
+   "id": "P-login-lawyer",
+   "cat": "Functional",
+   "name": "Lawyer demo account opens the right portal (no role choice needed)",
+   "res": "PASS",
+   "info": "http://localhost:4173/lawyer/dashboard"
+  },
+  {
+   "id": "P-login-admin",
+   "cat": "Functional",
+   "name": "Super Admin demo account opens the right portal (no role choice needed)",
+   "res": "PASS",
+   "info": "http://localhost:4173/admin/dashboard"
+  },
+  {
+   "id": "P-login-user",
+   "cat": "Functional",
+   "name": "Citizen demo account opens the right portal (no role choice needed)",
+   "res": "PASS",
+   "info": "http://localhost:4173/user/dashboard"
+  },
+  {
+   "id": "P-login-url",
+   "cat": "Functional",
+   "name": "/login/lawyer opens the demo account list",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-steps",
+   "cat": "Functional",
+   "name": "Lawyer registration has 4 steps: Personal, Professional, Documents, Review",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-personal",
+   "cat": "Functional",
+   "name": "Personal step validates all 5 fields",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-lawyer",
+   "cat": "Functional",
+   "name": "Professional step asks for bar council and enrolment number",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-enrol",
+   "cat": "Functional",
+   "name": "Enrolment number, practice area and experience are required",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-docs",
+   "cat": "Functional",
+   "name": "Licence and CNIC uploads are required",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-type",
+   "cat": "Functional",
+   "name": "Unsupported document type is refused with a reason",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-upload",
+   "cat": "Functional",
+   "name": "Upload shows progress and completion",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-review",
+   "cat": "Functional",
+   "name": "Review step lists the details before submitting",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-reg-verify",
+   "cat": "Functional",
+   "name": "Submitting sends a code to the mobile number",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-pages-lawyer",
+   "cat": "Consistency",
+   "name": "All 14 lawyer pages load with the same header, sidebar and footer",
+   "res": "PASS",
+   "info": "[]"
+  },
+  {
+   "id": "P-nav-lawyer",
+   "cat": "Functional",
+   "name": "All 7 lawyer sidebar links work and highlight the active page",
+   "res": "PASS",
+   "info": "7/7"
+  },
+  {
+   "id": "P-pages-admin",
+   "cat": "Consistency",
+   "name": "All 14 admin pages load with the same header, sidebar and footer",
+   "res": "PASS",
+   "info": "[]"
+  },
+  {
+   "id": "P-nav-admin",
+   "cat": "Functional",
+   "name": "All 7 admin sidebar links work and highlight the active page",
+   "res": "PASS",
+   "info": "7/7"
+  },
+  {
+   "id": "P-l-accept-confirm",
+   "cat": "HCI",
+   "name": "Accepting a request asks for confirmation first",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-accept",
+   "cat": "Functional",
+   "name": "Lawyer accepts a request",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-decline",
+   "cat": "Functional",
+   "name": "Lawyer declines a request (with confirmation)",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-case",
+   "cat": "Functional",
+   "name": "Lawyer opens a shared case",
+   "res": "PASS",
+   "info": "http://localhost:4173/lawyer/cases/PK-2041"
+  },
+  {
+   "id": "P-l-consent-note",
+   "cat": "HCI",
+   "name": "Shared case shows that access ends if the client stops sharing",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-dash",
+   "cat": "Functional",
+   "name": "Lawyer dashboard: welcome band, 4 tiles (cases, upcoming, rating, earnings) and next appointment",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-appt",
+   "cat": "Functional",
+   "name": "View opens the appointment details",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-appt-cancel",
+   "cat": "Functional",
+   "name": "Cancelling an appointment asks first and updates its status",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-earn",
+   "cat": "Functional",
+   "name": "Earnings shows totals, a monthly chart and payments, marked as a record only",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-reviews",
+   "cat": "Functional",
+   "name": "Reviews shows the rating summary and client comments",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-prof-valid",
+   "cat": "Functional",
+   "name": "Edit Profile checks the About text",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-l-prof",
+   "cat": "Functional",
+   "name": "My Profile saves About Me (experience and location shown)",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-a-dash",
+   "cat": "Functional",
+   "name": "Admin dashboard: welcome band, 4 tiles and Platform Overview chart",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-a-tools",
+   "cat": "Functional",
+   "name": "Sections not in the menu (Knowledge Base etc.) open from More tools",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-a-reason",
+   "cat": "HCI",
+   "name": "Rejecting a lawyer requires a reason (button disabled until written)",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-a-reject",
+   "cat": "Functional",
+   "name": "Admin rejects with a reason",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-a-approve",
+   "cat": "Functional",
+   "name": "Admin approves a lawyer",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-a-confirm",
+   "cat": "HCI",
+   "name": "Suspending or deleting a user asks for confirmation",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "X-0",
+   "cat": "Link",
+   "name": "Citizen can cancel a pending request",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "X-1",
+   "cat": "Link",
+   "name": "Citizen sends a request to Adv. Sana Imtiaz from Find a Lawyer",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "X-2",
+   "cat": "Link",
+   "name": "The request appears in the lawyer portal with only the shared items",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "X-3",
+   "cat": "Link",
+   "name": "Lawyer accepts it from the lawyer portal",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "X-4",
+   "cat": "Link",
+   "name": "Citizen sees the acceptance and the private chat opens",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "X-5",
+   "cat": "Link",
+   "name": "Document shared by the citizen is visible to that lawyer only",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "X-6",
+   "cat": "Link",
+   "name": "Lawyer reply reaches the citizen chat",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "A-/lawyer/dashboard",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/dashboard",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/dashboard",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/dashboard",
+   "res": "PASS",
+   "info": "Dashboard \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/profile",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/profile",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/profile",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/profile",
+   "res": "PASS",
+   "info": "My Profile \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/cases",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/cases",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/cases",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/cases",
+   "res": "PASS",
+   "info": "Case Management \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/cases/PK-2040",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/cases/PK-2040",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/cases/PK-2040",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/cases/PK-2040",
+   "res": "PASS",
+   "info": "PK-2040 \u00b7 Cases \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/appointments",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/appointments",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/appointments",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/appointments",
+   "res": "PASS",
+   "info": "Appointments \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/earnings",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/earnings",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/earnings",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/earnings",
+   "res": "PASS",
+   "info": "Earnings \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/reviews",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/reviews",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/reviews",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/reviews",
+   "res": "PASS",
+   "info": "Reviews \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/requests",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/requests",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/requests",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/requests",
+   "res": "PASS",
+   "info": "Consultation Requests \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/clients",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/clients",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/clients",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/clients",
+   "res": "PASS",
+   "info": "Clients \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/messages",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/messages",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/messages",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/messages",
+   "res": "PASS",
+   "info": "Messages \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/calendar",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/calendar",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/calendar",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/calendar",
+   "res": "PASS",
+   "info": "Calendar \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/analytics",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/analytics",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/analytics",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/analytics",
+   "res": "PASS",
+   "info": "Practice Analytics \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/documents",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/documents",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/documents",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/documents",
+   "res": "PASS",
+   "info": "Documents \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/lawyer/settings",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /lawyer/settings",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/lawyer/settings",
+   "cat": "HCI",
+   "name": "Page title names the page: /lawyer/settings",
+   "res": "PASS",
+   "info": "Settings \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/dashboard",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/dashboard",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/dashboard",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/dashboard",
+   "res": "PASS",
+   "info": "Dashboard \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/analytics",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/analytics",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/analytics",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/analytics",
+   "res": "PASS",
+   "info": "Platform Analytics \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/users",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/users",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/users",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/users",
+   "res": "PASS",
+   "info": "User Management \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/lawyers",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/lawyers",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/lawyers",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/lawyers",
+   "res": "PASS",
+   "info": "Lawyer Management \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/lawyers/LAW-203",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/lawyers/LAW-203",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/lawyers/LAW-203",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/lawyers/LAW-203",
+   "res": "PASS",
+   "info": "LAW-203 \u00b7 Lawyers \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/admins",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/admins",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/admins",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/admins",
+   "res": "PASS",
+   "info": "Admin Management \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/cases",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/cases",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/cases",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/cases",
+   "res": "PASS",
+   "info": "Legal Cases \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/cases/PK-2041",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/cases/PK-2041",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/cases/PK-2041",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/cases/PK-2041",
+   "res": "PASS",
+   "info": "PK-2041 \u00b7 Cases \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/moderation",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/moderation",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/moderation",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/moderation",
+   "res": "PASS",
+   "info": "Reports & Moderation \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/ai-monitoring",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/ai-monitoring",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/ai-monitoring",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/ai-monitoring",
+   "res": "PASS",
+   "info": "AI System Monitoring \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/knowledge-base",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/knowledge-base",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/knowledge-base",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/knowledge-base",
+   "res": "PASS",
+   "info": "Legal Knowledge Base \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/reports",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/reports",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/reports",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/reports",
+   "res": "PASS",
+   "info": "Reports & Exports \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/audit-log",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/audit-log",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/audit-log",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/audit-log",
+   "res": "PASS",
+   "info": "Audit Log \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "A-/admin/settings",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan: /admin/settings",
+   "res": "PASS",
+   "info": "no violations"
+  },
+  {
+   "id": "T-/admin/settings",
+   "cat": "HCI",
+   "name": "Page title names the page: /admin/settings",
+   "res": "PASS",
+   "info": "Settings \u00b7 AI Legal Advisor and Analyzer"
+  },
+  {
+   "id": "P-k-skip",
+   "cat": "Keyboard",
+   "name": "Skip link is the first Tab stop (admin)",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-k-cmd",
+   "cat": "Keyboard",
+   "name": "Ctrl+K search jumps to an admin page",
+   "res": "PASS",
+   "info": "http://localhost:4173/admin/audit-log"
+  },
+  {
+   "id": "P-help",
+   "cat": "HCI",
+   "name": "Help dialog has admin-specific questions",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "R-390",
+   "cat": "Responsive",
+   "name": "390px: no horizontal scrolling on lawyer and admin pages",
+   "res": "PASS",
+   "info": "[]"
+  },
+  {
+   "id": "R-768",
+   "cat": "Responsive",
+   "name": "768px: no horizontal scrolling on lawyer and admin pages",
+   "res": "PASS",
+   "info": "[]"
+  },
+  {
+   "id": "P-r-super-nav",
+   "cat": "Functional",
+   "name": "Super Admin sees Admin Management in the menu",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-add-valid",
+   "cat": "Functional",
+   "name": "Add Admin validates name and email",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-view-auto",
+   "cat": "Functional",
+   "name": "Ticking an action also ticks View for that section",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-added",
+   "cat": "Functional",
+   "name": "Super Admin adds a Permissioned Admin",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-self",
+   "cat": "Functional",
+   "name": "Super Admin cannot edit or remove their own account",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-pills",
+   "cat": "Functional",
+   "name": "Admin table shows Role and Status pills (Super, Active, Inactive)",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-status",
+   "cat": "Functional",
+   "name": "Super Admin turns an inactive admin back on from Edit",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-audit",
+   "cat": "Functional",
+   "name": "Adding an admin is written to the Audit Log",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-hidden",
+   "cat": "Functional",
+   "name": "Permissioned Admin does not see sections they cannot use",
+   "res": "PASS",
+   "info": "Dashboard, Users, Lawyers, Cases, Reports, Settings"
+  },
+  {
+   "id": "P-r-denied",
+   "cat": "Functional",
+   "name": "Typing a blocked address shows an access-denied message",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-denied2",
+   "cat": "Functional",
+   "name": "Every blocked section is protected, not only hidden",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-action",
+   "cat": "Functional",
+   "name": "Actions without permission are turned off (Delete) while allowed ones work (Deactivate)",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-note",
+   "cat": "HCI",
+   "name": "The page explains which actions are turned off",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "P-r-settings",
+   "cat": "Functional",
+   "name": "Platform settings tab is hidden without permission",
+   "res": "PASS",
+   "info": ""
+  },
+  {
+   "id": "E01",
+   "cat": "Stability",
+   "name": "No JavaScript errors during the tests",
+   "res": "PASS",
+   "info": "[]"
+  }
+ ],
+ "errors": [],
+ "time": "2026-12-15 21:12"
+}

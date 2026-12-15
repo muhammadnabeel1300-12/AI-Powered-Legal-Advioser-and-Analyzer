@@ -1,0 +1,1065 @@
+{
+ "results": [
+  {
+   "id": "F01",
+   "cat": "Functional",
+   "name": "Root opens the welcome page with Create Account and Login",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F01a",
+   "cat": "Functional",
+   "name": "Welcome page Login opens the login page",
+   "res": "PASS",
+   "info": "http://localhost:4173/login",
+   "ref": ""
+  },
+  {
+   "id": "F01b",
+   "cat": "Functional",
+   "name": "Login page matches the design: Remember Me, Google and Microsoft options",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F01c",
+   "cat": "Functional",
+   "name": "Social sign-in explains it is planned",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F02",
+   "cat": "Functional",
+   "name": "Empty login shows field errors",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F03",
+   "cat": "Functional",
+   "name": "Badly formed email is rejected with a fix hint",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F04",
+   "cat": "Functional",
+   "name": "Wrong password shows a clear error",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F04a",
+   "cat": "Functional",
+   "name": "Citizen can log in with a phone number",
+   "res": "PASS",
+   "info": "http://localhost:4173/user/dashboard",
+   "ref": ""
+  },
+  {
+   "id": "F05",
+   "cat": "Functional",
+   "name": "Demo account signs in to the dashboard",
+   "res": "PASS",
+   "info": "http://localhost:4173/user/dashboard",
+   "ref": ""
+  },
+  {
+   "id": "F05a",
+   "cat": "Functional",
+   "name": "Sign-up has the 3-step bar Account, Verify, Complete",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F06",
+   "cat": "Functional",
+   "name": "Registration validates all required fields",
+   "res": "PASS",
+   "info": "6 messages",
+   "ref": ""
+  },
+  {
+   "id": "F07",
+   "cat": "Functional",
+   "name": "Weak password rejected with a fix hint",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F08",
+   "cat": "Functional",
+   "name": "Invalid Pakistani mobile number rejected",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F09",
+   "cat": "Functional",
+   "name": "Mismatched passwords rejected",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F10",
+   "cat": "Functional",
+   "name": "Valid registration reaches verification (step 2: Verify) with the mobile number shown",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F10a",
+   "cat": "Functional",
+   "name": "Wrong verification code is refused with a reason",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F10b",
+   "cat": "Functional",
+   "name": "Correct code completes registration (step 3: Complete)",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F11",
+   "cat": "Functional",
+   "name": "Finishing registration returns to login",
+   "res": "PASS",
+   "info": "http://localhost:4173/login",
+   "ref": ""
+  },
+  {
+   "id": "F12",
+   "cat": "Functional",
+   "name": "Forgot password validates the email or phone",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F13",
+   "cat": "Functional",
+   "name": "Forgot password asks for the 6-digit code",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F13a",
+   "cat": "Functional",
+   "name": "New password must be strong enough",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F13b",
+   "cat": "Functional",
+   "name": "Password reset ends with the success screen",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F14",
+   "cat": "Functional",
+   "name": "Dashboard matches the design: welcome band and 4 action tiles",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F15",
+   "cat": "Functional",
+   "name": "All 6 sidebar links (as in the design) navigate and highlight the active page",
+   "res": "PASS",
+   "info": "6/6",
+   "ref": ""
+  },
+  {
+   "id": "F15a",
+   "cat": "Functional",
+   "name": "Need Help card opens the AI chat",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F15b",
+   "cat": "Functional",
+   "name": "Messages stay one click away from the top bar",
+   "res": "PASS",
+   "info": "http://localhost:4173/user/messages",
+   "ref": ""
+  },
+  {
+   "id": "F16",
+   "cat": "Functional",
+   "name": "All 4 dashboard tiles open the right page",
+   "res": "PASS",
+   "info": "4/4",
+   "ref": ""
+  },
+  {
+   "id": "F16a",
+   "cat": "Functional",
+   "name": "My Documents uploads a PDF",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F16b",
+   "cat": "Functional",
+   "name": "My Documents refuses other file types with a reason",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F16c",
+   "cat": "Functional",
+   "name": "Delete asks first, then removes the file",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F16d",
+   "cat": "Functional",
+   "name": "My Documents says files stay private until shared in a lawyer chat",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F17",
+   "cat": "Functional",
+   "name": "Send is disabled while the message box is empty",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F17a",
+   "cat": "Functional",
+   "name": "Agent mode is selected by default",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F18",
+   "cat": "Functional",
+   "name": "AI assistant asks follow-up questions",
+   "res": "PASS",
+   "info": "2 answered",
+   "ref": ""
+  },
+  {
+   "id": "F19",
+   "cat": "Functional",
+   "name": "Agent mode lists resources (law sections) with why each matters",
+   "res": "PASS",
+   "info": "3 resources",
+   "ref": ""
+  },
+  {
+   "id": "F19a",
+   "cat": "Functional",
+   "name": "Agent mode recommends top verified lawyers in the chat",
+   "res": "PASS",
+   "info": "3 lawyers",
+   "ref": ""
+  },
+  {
+   "id": "F20",
+   "cat": "Functional",
+   "name": "Citation opens the source proof panel",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F20a",
+   "cat": "Functional",
+   "name": "\u201cExplain in chat\u201d switches to Chat mode and explains in plain words",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F20b",
+   "cat": "Functional",
+   "name": "Chat mode answers follow-up questions about the resources",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F21",
+   "cat": "Functional",
+   "name": "Unsupported file type is refused with a reason",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F22",
+   "cat": "Functional",
+   "name": "Attached document: AI lists the sections that apply and why",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F23",
+   "cat": "Functional",
+   "name": "Connect from chat pre-fills the problem from the AI conversation",
+   "res": "PASS",
+   "info": "My landlord told me to leave my shop in a week. Fa",
+   "ref": ""
+  },
+  {
+   "id": "F24",
+   "cat": "Functional",
+   "name": "Consent step: citizen chooses what the lawyer can see",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F25",
+   "cat": "Functional",
+   "name": "Consultation request is sent",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F25a",
+   "cat": "Functional",
+   "name": "Same lawyer cannot be requested twice (shows \u201cRequest pending\u201d)",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F26",
+   "cat": "Functional",
+   "name": "Pending request: chat and document sharing are locked",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F27",
+   "cat": "Functional",
+   "name": "After the lawyer accepts, the private chat opens",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F28",
+   "cat": "Functional",
+   "name": "Document is shared privately with the lawyer inside the chat",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F29",
+   "cat": "Functional",
+   "name": "Find Verified Lawyer shows all verified lawyers with fee and Book Consultation",
+   "res": "PASS",
+   "info": "4",
+   "ref": ""
+  },
+  {
+   "id": "F29a",
+   "cat": "Functional",
+   "name": "City pills filter the lawyers (Lahore)",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F30",
+   "cat": "Functional",
+   "name": "Direct request requires the citizen to describe the problem",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F31",
+   "cat": "Functional",
+   "name": "Direct request from Find a Lawyer is sent",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F32",
+   "cat": "Functional",
+   "name": "My Cases lists cases with status",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F33",
+   "cat": "Functional",
+   "name": "Case detail shows progress stepper",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F34",
+   "cat": "Functional",
+   "name": "Case detail points to the private lawyer chat (no upload on case page)",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F35a",
+   "cat": "Functional",
+   "name": "Case status badge matches the current step",
+   "res": "PASS",
+   "info": "badge \"In Progress\" / step \"4\nIn Progress\"",
+   "ref": ""
+  },
+  {
+   "id": "F35b",
+   "cat": "Functional",
+   "name": "Stop sharing asks first and can be turned back on",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F35c",
+   "cat": "Functional",
+   "name": "Cases list status matches the case detail",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F35",
+   "cat": "Functional",
+   "name": "View Laws filters by area and shows a result count",
+   "res": "PASS",
+   "info": "4->3",
+   "ref": ""
+  },
+  {
+   "id": "F36",
+   "cat": "Functional",
+   "name": "Mark all notifications as read",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F37",
+   "cat": "Functional",
+   "name": "Save is disabled until something changes",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F38",
+   "cat": "Functional",
+   "name": "Profile validates the mobile number",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F39",
+   "cat": "Functional",
+   "name": "Discard restores saved values",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F40",
+   "cat": "Functional",
+   "name": "Messages: Send disabled for empty text",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F40a",
+   "cat": "Functional",
+   "name": "Message to an accepted lawyer is sent",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F41",
+   "cat": "Functional",
+   "name": "Unknown address shows a helpful \u201cnot found\u201d page",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "H01",
+   "cat": "HCI",
+   "name": "Visibility of status: page title names the current page",
+   "res": "PASS",
+   "info": "Dashboard \u00b7 AI Legal Advisor and Analyzer",
+   "ref": "Nielsen 1"
+  },
+  {
+   "id": "H02",
+   "cat": "HCI",
+   "name": "Visibility of status: breadcrumb shows where the user is",
+   "res": "PASS",
+   "info": "Home Track Case PK-2041",
+   "ref": "Nielsen 1"
+  },
+  {
+   "id": "H03",
+   "cat": "HCI",
+   "name": "Visibility of status: \u201cThinking\u2026\u201d indicator while AI works",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 1"
+  },
+  {
+   "id": "H04",
+   "cat": "HCI",
+   "name": "Match with real world: plain-language labels (no jargon in menu)",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 2"
+  },
+  {
+   "id": "H05",
+   "cat": "HCI",
+   "name": "User control: Undo after a new chat; cancel a pending request",
+   "res": "PASS",
+   "info": "Undo after new chat and after cancel request",
+   "ref": "Nielsen 3; Shneiderman 6"
+  },
+  {
+   "id": "H06",
+   "cat": "HCI",
+   "name": "Error prevention: log out asks for confirmation",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 5"
+  },
+  {
+   "id": "H07",
+   "cat": "HCI",
+   "name": "User control: cancel keeps the user signed in",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 3"
+  },
+  {
+   "id": "H08",
+   "cat": "HCI",
+   "name": "Consistency: same header, sidebar and footer on every page",
+   "res": "PASS",
+   "info": "checked per page in A-tests",
+   "ref": "Nielsen 4; Shneiderman 1"
+  },
+  {
+   "id": "H09",
+   "cat": "HCI",
+   "name": "Recognition over recall: search suggests pages, actions and laws",
+   "res": "PASS",
+   "info": "Start a new AI conversation | Action | West Pakistan Family Courts Act, 1964 | L",
+   "ref": "Nielsen 6"
+  },
+  {
+   "id": "H10",
+   "cat": "HCI",
+   "name": "Flexibility: keyboard shortcuts (Ctrl+K, /, ?)",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 7; Shneiderman 2"
+  },
+  {
+   "id": "H11",
+   "cat": "HCI",
+   "name": "Help and documentation: help dialog with FAQ and shortcuts",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 10"
+  },
+  {
+   "id": "H12",
+   "cat": "HCI",
+   "name": "Recover from errors: messages say what went wrong and how to fix it",
+   "res": "PASS",
+   "info": "verified in F03, F08, F21, F30, F38, F41",
+   "ref": "Nielsen 9"
+  },
+  {
+   "id": "H13",
+   "cat": "HCI",
+   "name": "Informative feedback: every action shows a toast message",
+   "res": "PASS",
+   "info": "verified in F25, F27, F28, F36",
+   "ref": "Shneiderman 3"
+  },
+  {
+   "id": "H14",
+   "cat": "HCI",
+   "name": "Closure: multi-step tasks show step X of Y",
+   "res": "PASS",
+   "info": "registration stepper, analysis steps, AI \u201cQuestion 1 of 2\u201d",
+   "ref": "Shneiderman 4"
+  },
+  {
+   "id": "H15",
+   "cat": "HCI",
+   "name": "Reduce memory load: suggested questions on empty chat",
+   "res": "PASS",
+   "info": "",
+   "ref": "Shneiderman 8"
+  },
+  {
+   "id": "H16",
+   "cat": "HCI",
+   "name": "Trust & ethics: disclaimer visible on every portal page",
+   "res": "PASS",
+   "info": "",
+   "ref": "Responsible AI"
+  },
+  {
+   "id": "H17",
+   "cat": "HCI",
+   "name": "Accessibility preference: larger text applies at once",
+   "res": "PASS",
+   "info": "",
+   "ref": "Universal usability"
+  },
+  {
+   "id": "H18",
+   "cat": "HCI",
+   "name": "Accessibility preference: reduce motion",
+   "res": "PASS",
+   "info": "",
+   "ref": "Universal usability"
+  },
+  {
+   "id": "H19",
+   "cat": "HCI",
+   "name": "Accessibility preference: high contrast",
+   "res": "PASS",
+   "info": "",
+   "ref": "Universal usability"
+  },
+  {
+   "id": "H20",
+   "cat": "HCI",
+   "name": "Preferences are remembered after reload",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "A-/",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "A-/login",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /login",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "A-/register",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /register",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "A-/register/lawyer",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /register/lawyer",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "A-/forgot-password",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /forgot-password",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "A-/user/dashboard",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/dashboard",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/dashboard",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/dashboard",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/advisor",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/advisor",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/advisor",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/advisor",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/cases",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/cases",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/cases",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/cases",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/cases/PK-2041",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/cases/PK-2041",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/cases/PK-2041",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/cases/PK-2041",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/lawyers",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/lawyers",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/lawyers",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/lawyers",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/lawyers/LAW-201",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/lawyers/LAW-201",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/lawyers/LAW-201",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/lawyers/LAW-201",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/laws",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/laws",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/laws",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/laws",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/notifications",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/notifications",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/notifications",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/notifications",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/messages",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/messages",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/messages",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/messages",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "A-/user/settings",
+   "cat": "Accessibility",
+   "name": "WCAG 2.1 AA scan (axe-core): /user/settings",
+   "res": "PASS",
+   "info": "no violations",
+   "ref": "WCAG 2.1 AA"
+  },
+  {
+   "id": "C-/user/settings",
+   "cat": "Consistency",
+   "name": "Header, sidebar, footer present: /user/settings",
+   "res": "PASS",
+   "info": "",
+   "ref": "Nielsen 4"
+  },
+  {
+   "id": "K01",
+   "cat": "Keyboard",
+   "name": "First Tab reaches \u201cSkip to main content\u201d",
+   "res": "PASS",
+   "info": "Skip to main content",
+   "ref": ""
+  },
+  {
+   "id": "K02",
+   "cat": "Keyboard",
+   "name": "Skip link moves focus to the main content",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "K03",
+   "cat": "Keyboard",
+   "name": "Focused control has a visible focus ring",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "K04",
+   "cat": "Keyboard",
+   "name": "Opening a dialog moves focus inside it",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "K05",
+   "cat": "Keyboard",
+   "name": "Focus is trapped inside the open dialog",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "K06",
+   "cat": "Keyboard",
+   "name": "Escape closes the dialog and focus returns to the trigger",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "K07",
+   "cat": "Keyboard",
+   "name": "Tabs can be switched with arrow keys",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "K08",
+   "cat": "Keyboard",
+   "name": "Enter sends a chat message",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "K09",
+   "cat": "Keyboard",
+   "name": "Form labels are linked to inputs",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "R-390",
+   "cat": "Responsive",
+   "name": "Phone 390px: no horizontal scrolling",
+   "res": "PASS",
+   "info": "scrollWidth 390",
+   "ref": ""
+  },
+  {
+   "id": "R-768",
+   "cat": "Responsive",
+   "name": "Tablet 768px: no horizontal scrolling",
+   "res": "PASS",
+   "info": "scrollWidth 768",
+   "ref": ""
+  },
+  {
+   "id": "R-1920",
+   "cat": "Responsive",
+   "name": "Desktop 1920px: no horizontal scrolling",
+   "res": "PASS",
+   "info": "scrollWidth 1920",
+   "ref": ""
+  },
+  {
+   "id": "R-menu",
+   "cat": "Responsive",
+   "name": "Phone: menu button opens the sidebar",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "R-close",
+   "cat": "Responsive",
+   "name": "Phone: sidebar closes after choosing a page",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "R-touch",
+   "cat": "Responsive",
+   "name": "Phone: touch targets at least 24\u00d724 px (WCAG 2.5.8)",
+   "res": "PASS",
+   "info": "0 too small",
+   "ref": ""
+  },
+  {
+   "id": "P01",
+   "cat": "Performance",
+   "name": "Every page ready (DOMContentLoaded) in under 2 s",
+   "res": "PASS",
+   "info": "max 114 ms",
+   "ref": ""
+  },
+  {
+   "id": "E01",
+   "cat": "Stability",
+   "name": "No JavaScript errors in the console during all tests",
+   "res": "PASS",
+   "info": "0 errors",
+   "ref": ""
+  }
+ ],
+ "errors": [],
+ "axe": {
+  "/": [],
+  "/login": [],
+  "/register": [],
+  "/register/lawyer": [],
+  "/forgot-password": [],
+  "/user/dashboard": [],
+  "/user/advisor": [],
+  "/user/cases": [],
+  "/user/cases/PK-2041": [],
+  "/user/lawyers": [],
+  "/user/lawyers/LAW-201": [],
+  "/user/laws": [],
+  "/user/notifications": [],
+  "/user/messages": [],
+  "/user/settings": []
+ },
+ "perf": {
+  "/": 74,
+  "/login": 102,
+  "/register": 93,
+  "/register/lawyer": 76,
+  "/forgot-password": 63,
+  "/user/dashboard": 57,
+  "/user/advisor": 68,
+  "/user/cases": 90,
+  "/user/cases/PK-2041": 84,
+  "/user/lawyers": 114,
+  "/user/lawyers/LAW-201": 77,
+  "/user/laws": 70,
+  "/user/notifications": 75,
+  "/user/messages": 67,
+  "/user/settings": 73
+ },
+ "base": "http://localhost:4173",
+ "time": "2026-12-15 21:07"
+}
