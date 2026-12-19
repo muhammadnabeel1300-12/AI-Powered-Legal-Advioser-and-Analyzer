@@ -1013,7 +1013,7 @@
    "cat": "Performance",
    "name": "Every page ready (DOMContentLoaded) in under 2 s",
    "res": "PASS",
-   "info": "max 93 ms",
+   "info": "max 79 ms",
    "ref": ""
   },
   {
@@ -1044,22 +1044,22 @@
   "/user/settings": []
  },
  "perf": {
-  "/": 73,
-  "/login": 65,
-  "/register": 67,
-  "/register/lawyer": 58,
-  "/forgot-password": 52,
-  "/user/dashboard": 60,
-  "/user/advisor": 91,
-  "/user/cases": 65,
-  "/user/cases/PK-2041": 79,
-  "/user/lawyers": 93,
-  "/user/lawyers/LAW-201": 89,
-  "/user/laws": 68,
-  "/user/notifications": 79,
-  "/user/messages": 57,
-  "/user/settings": 56
+  "/": 63,
+  "/login": 60,
+  "/register": 64,
+  "/register/lawyer": 60,
+  "/forgot-password": 49,
+  "/user/dashboard": 43,
+  "/user/advisor": 49,
+  "/user/cases": 79,
+  "/user/cases/PK-2041": 57,
+  "/user/lawyers": 57,
+  "/user/lawyers/LAW-201": 60,
+  "/user/laws": 54,
+  "/user/notifications": 50,
+  "/user/messages": 50,
+  "/user/settings": 49
  },
  "base": "http://localhost:4173",
- "time": "2026-12-19 22:24"
+ "time": "2026-12-19 23:19"
 }
