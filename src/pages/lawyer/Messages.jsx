@@ -9,11 +9,11 @@ import { LAWYER_THREADS } from '../../data/mock'
 /* Private chats with clients. A chat exists only for an accepted consultation request.
    Requests the citizen portal sends to the demo lawyer come from the shared store (consults.jsx). */
 export function LawyerMessages() {
-  const { list, reply } = useConsults()
+  const { list, reply, live: apiMode } = useConsults()
   const [params] = useSearchParams()
-  const [local, setLocal] = useState(LAWYER_THREADS)
-  const live = list.filter(c => c.lawyer?.name === DEMO_LAWYER && c.status === 'Accepted')
-    .map(c => ({ id: c.id, client: 'Muhammad Ali', caseId: c.caseId, topic: c.problem, when: c.when, shared: c.shared || [], thread: c.thread, live: true }))
+  const [local, setLocal] = useState(apiMode ? [] : LAWYER_THREADS)   // sample chats only in demo mode
+  const live = list.filter(c => (c.mine ?? c.lawyer?.name === DEMO_LAWYER) && c.status === 'Accepted')
+    .map(c => ({ id: c.id, client: c.client || (apiMode ? 'Citizen' : 'Muhammad Ali'), caseId: c.caseId, topic: c.problem, when: c.when, shared: c.shared || [], thread: c.thread, live: true }))
   const all = [...live, ...local]
   const [q, setQ] = useState('')
   const shown = all.filter(c => (c.client + c.topic).toLowerCase().includes(q.toLowerCase()))
@@ -22,12 +22,12 @@ export function LawyerMessages() {
   const toast = useToast(); const end = useRef(null)
   const c = all.find(x => x.id === sel) || all[0]
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [c?.thread.length, sel])
-  const add = msg => {
-    if (c.live) reply(c.id, msg.t, msg.file)
+  const add = async (msg, fileObj) => {
+    if (c.live) await reply(c.id, msg.t, msg.file, fileObj)
     else setLocal(l => l.map(x => x.id === c.id ? { ...x, thread: [...x.thread, { w: 'L', ...msg }] } : x))
   }
-  const post = () => { if (!t.trim()) return; add({ t: t.trim() }); setT(''); toast('Message sent') }
-  const share = f => { if (!f) return; const er = checkFile(f); if (er) return toast(er, 'error'); add({ t: 'Shared a document privately', file: f.name }); toast(`${f.name} shared privately with ${c.client}`) }
+  const post = async () => { if (!t.trim()) return; const text = t.trim(); setT(''); try { await add({ t: text }); toast('Message sent') } catch { setT(text) } }
+  const share = async f => { if (!f) return; const er = checkFile(f); if (er) return toast(er, 'error'); try { await add({ t: 'Shared a document privately', file: f.name }, f) } catch { return } toast(`${f.name} shared privately with ${c.client}`) }
   const docs = c ? c.thread.filter(m => m.file) : []
   return (
     <>

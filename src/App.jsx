@@ -47,6 +47,8 @@ const Notifications = lazy(() => import('./pages/shared/Notifications'))
 const LawyerMessages = lazy(() => import('./pages/lawyer/Messages').then(m => ({ default: m.LawyerMessages })))
 const Laws = lazy(() => import('./pages/user/Extra').then(m => ({ default: m.Laws })))
 const NotFound = lazy(() => import('./pages/user/Extra').then(m => ({ default: m.NotFound })))
+const UserAppointments = lazy(() => import('./pages/user/Payments').then(m => ({ default: m.UserAppointments })))
+const UserPayments = lazy(() => import('./pages/user/Payments').then(m => ({ default: m.UserPayments })))
 const UserSettings = lazy(() => import('./pages/user/Other').then(m => ({ default: m.UserSettings })))
 
 export default function App() {
@@ -112,6 +114,8 @@ export default function App() {
         <Route path="cases/:id" element={<MyCaseDetail />} />
         <Route path="messages" element={<Messages />} />
         <Route path="documents" element={<MyDocuments />} />
+        <Route path="appointments" element={<UserAppointments />} />
+        <Route path="payments" element={<UserPayments />} />
         <Route path="settings" element={<UserSettings />} />
         <Route path="notifications" element={<Notifications portal="user" />} />
         <Route path="laws" element={<Laws />} />

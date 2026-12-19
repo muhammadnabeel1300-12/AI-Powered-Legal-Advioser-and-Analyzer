@@ -1,11 +1,15 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react'
 import { useToast } from './ui'
 import { LAWYERS } from '../data/mock'
+import { useApiMode, useSession } from './session'
+import { api, ago } from '../lib/api'
+import { toCard } from './directory'
 
 /* Consultation requests shared by the AI chat, Find a Lawyer and Messages.
    Status flow: Pending -> Accepted (or Declined / Cancelled).
    Chat and document sharing are only possible once a request is Accepted.
-   In this prototype the lawyer's acceptance is simulated after a few seconds. */
+   API mode: conversations + messages collections (the lawyer really accepts from the lawyer portal).
+   Demo mode: localStorage, and the lawyer's acceptance is simulated after a few seconds. */
 const Ctx = createContext(null)
 export const useConsults = () => useContext(Ctx)
 const byName = n => LAWYERS.find(l => l.name === n) || LAWYERS[0]
@@ -21,7 +25,12 @@ const SEED = [
 const KEY = 'ala-consults'
 export const DEMO_LAWYER = 'Adv. Sana Imtiaz'   // the lawyer account used in the lawyer portal demo
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return Array.isArray(v) ? v : SEED } catch { return SEED } }
+
 export function ConsultProvider({ children }) {
+  return useApiMode() ? <ApiConsults>{children}</ApiConsults> : <LocalConsults>{children}</LocalConsults>
+}
+
+function LocalConsults({ children }) {
   const [list, setList] = useState(load)
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { /* storage unavailable */ } }, [list])
   useEffect(() => { const h = e => { if (e.key === KEY) setList(load()) }; window.addEventListener('storage', h); return () => window.removeEventListener('storage', h) }, [])
@@ -45,7 +54,53 @@ export function ConsultProvider({ children }) {
   const cancel = useCallback(id => update(id, { status: 'Cancelled' }), [update])
   const decline = useCallback((id, reason) => update(id, { status: 'Declined', reason }), [update])
   const reply = useCallback((id, t, file) => update(id, c => ({ thread: [...c.thread, { w: 'L', t, ...(file ? { file } : {}) }] })), [update])
-  const send = useCallback((id, msg) => update(id, c => ({ thread: [...c.thread, { w: 'U', ...msg }] })), [update])
+  const send = useCallback((id, msg) => update(id, c => ({ thread: [...c.thread, { w: 'U', t: msg.t, ...(msg.file ? { file: msg.file } : {}) }] })), [update])
   const active = lawyerId => list.find(c => c.lawyer.id === lawyerId && (c.status === 'Pending' || c.status === 'Accepted'))
-  return <Ctx.Provider value={{ list, request, accept, cancel, decline, reply, send, active }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ list, request, accept, cancel, decline, reply, send, active, live: false }}>{children}</Ctx.Provider>
+}
+
+const SHARE_TO_API = { 'Problem description and case summary': 'case_summary', 'Case summary': 'case_summary', 'AI guidance and the sections it found': 'ai_guidance',
+  'AI guidance with sources': 'ai_guidance', 'My contact details': 'contact_details' }
+const SHARE_LABEL = { case_summary: 'Case summary', ai_guidance: 'AI guidance with sources', documents: 'Documents', contact_details: 'Contact details' }
+const SOURCE = { ai_chat: 'AI chat', find_lawyer: 'Find a Lawyer', profile: 'Lawyer profile' }
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1)
+
+function fromApi(c, me) {
+  return {
+    id: c.id, lawyer: toCard(c.lawyer), client: c.citizenName, mine: c.lawyer?.userId === me?.id, problem: c.problem, caseId: c.caseNumber || null,
+    source: SOURCE[c.source] || c.source, status: cap(c.status), when: ago(c.createdAt), createdAt: c.createdAt, reason: c.declineReason,
+    shared: c.consent?.revokedAt ? [] : (c.consent?.sharedItems || []).map(k => SHARE_LABEL[k] || k), consentRevoked: !!c.consent?.revokedAt,
+    thread: (c.messages || []).map(m => ({ w: m.senderId === c.citizenId ? 'U' : 'L', t: m.body || 'Shared a document privately', file: m.attachments?.[0]?.fileName,
+      docId: m.attachments?.[0]?.documentId, at: m.createdAt })),
+  }
+}
+
+function ApiConsults({ children }) {
+  const { user } = useSession(); const toast = useToast()
+  const [list, setList] = useState([])
+  const refresh = useCallback(async () => {
+    try {
+      const r = await api.get('/conversations?limit=50')
+      const full = await Promise.all(r.items.map(c => c.status === 'accepted' || c.status === 'closed' ? api.get(`/conversations/${c.id}`).catch(() => c) : c))
+      setList(full.map(c => fromApi(c, user)))
+    } catch { /* keep what we have */ }
+  }, [user])
+  useEffect(() => { refresh(); const t = setInterval(refresh, 10000); return () => clearInterval(t) }, [refresh])   // chats update without a reload
+  const run = useCallback(async (p, ok) => { try { const r = await p; await refresh(); if (ok) toast(ok); return r } catch (e) { toast(e.message, 'error'); throw e } }, [refresh, toast])
+  const request = useCallback(({ lawyer, problem, source, shared, mode, time }) => run(api.post('/conversations', {
+    lawyerId: lawyer.id, problem, source: source === 'AI chat' ? 'ai_chat' : 'find_lawyer', preferredMode: mode === 'In person' ? 'in_person' : 'online',
+    preferredTime: time, sharedItems: [...new Set((shared || []).map(s => SHARE_TO_API[s]).filter(Boolean))] })).then(r => r.id), [run])
+  const accept = useCallback(id => run(api.post(`/conversations/${id}/accept`)), [run])
+  const decline = useCallback((id, reason) => run(api.post(`/conversations/${id}/decline`, { reason })), [run])
+  const cancel = useCallback(id => run(api.post(`/conversations/${id}/cancel`)), [run])
+  const revoke = useCallback(id => run(api.post(`/conversations/${id}/consent/revoke`), 'You stopped sharing with this lawyer'), [run])
+  // a message may carry a real file (fileObj): it is uploaded to My Documents first and then shared only in this chat
+  const post = useCallback(async (id, t, fileObj) => {
+    const documentIds = fileObj ? [(await api.upload('/documents', fileObj, { purpose: 'chat' })).id] : []
+    return run(api.post(`/conversations/${id}/messages`, { body: fileObj && t === 'Shared a document privately' ? '' : t, documentIds }))
+  }, [run])
+  const send = useCallback((id, msg) => post(id, msg.t, msg.fileObj), [post])
+  const reply = useCallback((id, t, _file, fileObj) => post(id, t, fileObj), [post])
+  const active = lawyerId => list.find(c => c.lawyer?.id === lawyerId && (c.status === 'Pending' || c.status === 'Accepted'))
+  return <Ctx.Provider value={{ list, request, accept, cancel, decline, reply, send, revoke, active, refresh, live: true }}>{children}</Ctx.Provider>
 }

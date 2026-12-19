@@ -1,0 +1,8 @@
+.venv/
+.env
+uploads/
+outbox/
+backups/
+__pycache__/
+.pytest_cache/
+.test_uploads/

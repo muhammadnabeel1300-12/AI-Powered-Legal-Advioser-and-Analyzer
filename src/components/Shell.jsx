@@ -1,8 +1,9 @@
 import { useState, useEffect, useLayoutEffect, useRef, Fragment } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate, Link, Navigate } from 'react-router-dom'
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion'
 import { ChevronDown, Bell, HelpCircle, LogOut, User, Settings, ChevronRight, Menu, CheckCheck, Keyboard, ShieldCheck, BookOpen, Phone, Headset, MessageSquare } from 'lucide-react'
-import { Logo, Illustration, Modal, Btn, readPrefs } from './ui'
+import { Logo, Illustration, Modal, Btn, readPrefs, PageSkeleton } from './ui'
+import { useSession, PORTAL_HOME } from './session'
 import { NAV, PORTALS, CRUMBS, CRUMBS_USER } from '../data/nav'
 import { Avatar } from './ui'
 import CommandPalette from './CommandPalette'
@@ -12,6 +13,12 @@ import { NotifProvider, useNotifs } from './notifs'
 import { AdminProvider, useAdmin, AccessDenied, ROUTE_MODULE } from './admins'
 
 const SHORTCUTS = [['Ctrl + K  or  /', 'Open search'], ['?', 'Open this help'], ['Esc', 'Close a menu, dialog or panel'], ['Enter', 'Send a message to the AI assistant'], ['Shift + Enter', 'New line in a message'], ['Tab / Shift + Tab', 'Move between controls']]
+
+// Log out: with the API, end the server session (refresh cookie revoked) before leaving the portal
+function useSignOut() {
+  const navigate = useNavigate(); const { mode, logout } = useSession()
+  return async () => { if (mode === 'api') await logout(); navigate('/login') }
+}
 
 function useOutside(ref, cb) {
   useEffect(() => {
@@ -25,7 +32,7 @@ function useOutside(ref, cb) {
 const HELP_CARD = { user: ['Need Help?', 'Chat with our AI Agent'], lawyer: ['Need Support?', 'Contact Admin'] }
 function Sidebar({ open, close, portal, openHelp }) {
   const { can } = useAdmin()
-  const navigate = useNavigate()
+  const navigate = useNavigate(); const signOut = useSignOut()
   const [logout, setLogout] = useState(false)
   const items = NAV[portal].flatMap(g => g.items).filter(it => it.side !== false && (!it.mod || can(it.mod)))
   if (portal === 'admin') return (   // the admin sidebar ends with Log out instead of a help card (reference picture)
@@ -40,7 +47,7 @@ function Sidebar({ open, close, portal, openHelp }) {
       <Modal open={logout} onClose={() => setLogout(false)} label="Log out">
         <h3>Log out?</h3>
         <p className="muted sub">You can sign in again at any time.</p>
-        <div className="m-actions"><Btn onClick={() => setLogout(false)} data-autofocus>Stay signed in</Btn><Btn variant="primary" onClick={() => navigate('/login')}>Log out</Btn></div>
+        <div className="m-actions"><Btn onClick={() => setLogout(false)} data-autofocus>Stay signed in</Btn><Btn variant="primary" onClick={signOut}>Log out</Btn></div>
       </Modal>
     </div></aside>
   )
@@ -96,9 +103,9 @@ export function HelpDialog({ open, onClose, portal = 'user' }) {
 
 function Topbar({ openMobile, openCmd, openHelp, mobileOpen, portal }) {
   const navigate = useNavigate()
-  const { me } = useAdmin()
-  const meta = portal === 'admin' && me ? { ...PORTALS.admin, user: me.name, role: me.role, email: me.email } : PORTALS[portal]; const base = '/' + portal; const settingsTo = portal === 'lawyer' ? '/lawyer/profile' : base + '/settings'
-  const short = portal === 'user' ? 'Ali' : portal === 'admin' ? (me?.role === 'Super Admin' ? 'Super Admin' : meta.user) : meta.user.replace(/^Adv\. /, '')
+  const { me } = useAdmin(); const { user } = useSession(); const signOut = useSignOut()
+  const meta = portal === 'admin' && me ? { ...PORTALS.admin, user: me.name, role: me.role, email: me.email } : user ? { ...PORTALS[portal], user: user.fullName, email: user.email } : PORTALS[portal]; const base = '/' + portal; const settingsTo = portal === 'lawyer' ? '/lawyer/profile' : base + '/settings'
+  const short = portal === 'user' ? (user ? user.fullName.split(' ').slice(-1)[0] : 'Ali') : portal === 'admin' ? (me?.role === 'Super Admin' ? 'Super Admin' : meta.user) : meta.user.replace(/^Adv\. /, '')
   const [menu, setMenu] = useState(null)
   const { items: notifs, markRead, markAll } = useNotifs()
   const [logout, setLogout] = useState(false)
@@ -129,7 +136,7 @@ function Topbar({ openMobile, openCmd, openHelp, mobileOpen, portal }) {
         </AnimatePresence>
       </div>
       <div style={{ position: 'relative' }}>
-        <button className="tb-user" onClick={() => setMenu(menu === 'p' ? null : 'p')} aria-haspopup="true" aria-expanded={menu === 'p'}>{portal === 'user' ? <Avatar name="Nabeel" size={36} /> : <Avatar name={short} size={36} />}<span><b>{short}</b></span><ChevronDown size={16} className="tb-chev" aria-hidden="true" /></button>
+        <button className="tb-user" onClick={() => setMenu(menu === 'p' ? null : 'p')} aria-haspopup="true" aria-expanded={menu === 'p'}>{portal === 'user' ? <Avatar name={short} size={36} /> : <Avatar name={short} size={36} />}<span><b>{short}</b></span><ChevronDown size={16} className="tb-chev" aria-hidden="true" /></button>
         <AnimatePresence>
           {menu === 'p' && (
             <motion.div className="menu" initial={{ opacity: 0, y: -6, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: .15 }}>
@@ -146,7 +153,7 @@ function Topbar({ openMobile, openCmd, openHelp, mobileOpen, portal }) {
         <div className="ico gold" style={{ width: 44, height: 44, borderRadius: 14, marginBottom: 12 }}><LogOut size={20} /></div>
         <h3>Log out?</h3>
         <p className="muted sub">Your cases and conversations are saved. You can sign in again at any time.</p>
-        <div className="m-actions"><Btn onClick={() => setLogout(false)} data-autofocus>Stay signed in</Btn><Btn variant="primary" onClick={() => navigate('/login')}>Log out</Btn></div>
+        <div className="m-actions"><Btn onClick={() => setLogout(false)} data-autofocus>Stay signed in</Btn><Btn variant="primary" onClick={signOut}>Log out</Btn></div>
       </Modal>
     </header>
   )
@@ -171,7 +178,17 @@ function Guarded({ portal }) {
   return mod && !can(mod) ? <AccessDenied /> : <Outlet />
 }
 
+// With the API running, a portal opens only for its own signed-in role; otherwise the login page.
 export default function Shell({ portal = 'user' }) {
+  const { mode, user } = useSession()
+  if (mode === 'checking') return <div style={{ padding: 40 }}><PageSkeleton /></div>
+  if (mode === 'api' && !user) return <Navigate to="/login" replace />
+  if (mode === 'api' && user.portal !== portal) return <Navigate to={PORTAL_HOME[user.portal]} replace />
+  return <PortalShell portal={portal} key={user?.id || 'demo'} />
+}
+
+function PortalShell({ portal }) {
+  const { mode } = useSession()
   const Admin = portal === 'admin' ? AdminProvider : Fragment
   const [mobile, setMobile] = useState(false)
   const loc = useLocation()
@@ -223,7 +240,7 @@ export default function Shell({ portal = 'user' }) {
               <Guarded portal={portal} />
             </motion.div>
           </AnimatePresence>
-          <footer className="app-foot"><ShieldCheck size={14} aria-hidden="true" />Legal information only. It does not replace advice from a qualified lawyer. Prototype with sample data.</footer>
+          <footer className="app-foot"><ShieldCheck size={14} aria-hidden="true" />Legal information only. It does not replace advice from a qualified lawyer. {mode === 'api' ? 'Your data is stored securely on the server.' : 'Prototype with sample data.'}</footer>
         </main>
       </div>
       </div>

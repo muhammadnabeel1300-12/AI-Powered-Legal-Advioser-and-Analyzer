@@ -6,9 +6,12 @@ import { Btn, Badge, Illustration, useToast, Expand, Modal, Logo, Drawer, Confir
 import { useNavigate } from 'react-router-dom'
 import { checkFile } from './Other'
 import { ConsultFlow, ReqBtn } from './Lawyers'
-import { LAWYERS } from '../../data/mock'
+import { useLawyers } from '../../components/directory'
+import { useApiMode } from '../../components/session'
+import { api } from '../../lib/api'
 
-const RECS = LAWYERS.filter(l => l.status === 'Verified' && l.spec === 'Property Disputes').sort((a, b) => b.rating - a.rating).slice(0, 3)
+// top verified tenancy lawyers (from the server in API mode, sample list in demo mode)
+const topRecs = list => list.filter(l => l.status === 'Verified' && l.spec === 'Property Disputes').sort((a, b) => b.rating - a.rating).slice(0, 3)
 
 const FOLLOW = [
   { q: 'Is there a written rent agreement, and how long have you been in the property?', opts: ['Yes, written · 3+ years', 'Verbal agreement only', 'Not sure'], fact: 'Agreement & tenure' },
@@ -65,16 +68,17 @@ function AgentSteps({ instant }) {
   )
 }
 
-function Feedback({ toast }) {
+function Feedback({ toast, onVote }) {
   const [v, setV] = useState(null)
-  const pick = x => { setV(x); toast(x === 'up' ? 'Thanks. Your feedback helps improve answers.' : 'Thanks. An administrator can review this answer in AI Monitoring.', 'info') }
+  const pick = x => { setV(x); onVote?.(x === 'up'); toast(x === 'up' ? 'Thanks. Your feedback helps improve answers.' : 'Thanks. An administrator can review this answer in AI Monitoring.', 'info') }
   return <span className="fb" role="group" aria-label="Was this answer helpful?"><span className="muted" style={{ fontSize: 12 }}>Helpful?</span>
     <button className={`ra ${v === 'up' ? 'on' : ''}`} aria-pressed={v === 'up'} aria-label="Helpful" onClick={() => pick('up')}><ThumbsUp size={15} /></button>
     <button className={`ra ${v === 'down' ? 'on' : ''}`} aria-pressed={v === 'down'} aria-label="Not helpful" onClick={() => pick('down')}><ThumbsDown size={15} /></button></span>
 }
 
-function Guidance({ onDone, toast, onSrc, instant, onExplain, onConnect, nav, problem }) {
+function Guidance({ onDone, toast, onSrc, instant, onExplain, onConnect, nav, problem, onVote }) {
   const [step, setStep] = useState(instant ? 1 : 0)
+  const RECS = topRecs(useLawyers().list)
   useEffect(() => { if (step >= 1) onDone?.() }, [step])
   const reveal = node => <AnimatePresence>{step >= 1 && <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>{node}</motion.div>}</AnimatePresence>
   return (
@@ -91,6 +95,7 @@ function Guidance({ onDone, toast, onSrc, instant, onExplain, onConnect, nav, pr
           </div>) })}</div></div>)}
       {reveal(<div className="ans-block ans-lw"><h5 style={{ color: '#08704C' }}><Scale size={13} />Recommended lawyers for tenancy disputes</h5>
         <p className="muted" style={{ fontSize: 12.5, margin: '-2px 0 10px' }}>Verified lawyers with the most experience and best ratings in this area. Connecting sends a request; nothing is shared until you agree.</p>
+        {RECS.length === 0 && <p className="muted" style={{ fontSize: 12.5 }}>No verified lawyers are listed for this area yet. Check Find a Lawyer later.</p>}
         <div className="rec-list">{RECS.map((l, i) => (
           <div key={l.id} className="rec-card">
             <span className="rec-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
@@ -103,7 +108,7 @@ function Guidance({ onDone, toast, onSrc, instant, onExplain, onConnect, nav, pr
       {reveal(<div className="ans-block ans-warn"><h5 style={{ color: '#A96F17' }}><AlertTriangle size={13} />Important notes</h5>
         <ul style={{ paddingLeft: 18 }}><li>This is legal information, not advice. Outcomes depend on documents and local rules.</li><li>Do not sign anything or hand over keys before speaking to a verified lawyer.</li></ul></div>)}
       {reveal(<><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-          <Btn size="sm" icon={Copy} onClick={() => { navigator.clipboard?.writeText(SUMMARY.replace(/\[S\d\]/g, '')); toast('Response copied') }}>Copy</Btn><Btn size="sm" icon={RefreshCw} onClick={() => toast('Regenerating with citation check…')}>Regenerate</Btn><Feedback toast={toast} /></div>
+          <Btn size="sm" icon={Copy} onClick={() => { navigator.clipboard?.writeText(SUMMARY.replace(/\[S\d\]/g, '')); toast('Response copied') }}>Copy</Btn><Btn size="sm" icon={RefreshCw} onClick={() => toast('Regenerating with citation check…')}>Regenerate</Btn><Feedback toast={toast} onVote={onVote} /></div>
         <div className="callout gold" style={{ fontSize: 12 }}><ShieldCheck size={15} color="var(--gold)" /><span>This platform provides legal information and does not replace a qualified lawyer.</span></div></>)}
     </div>
   )
@@ -190,14 +195,33 @@ function HistList({ convs, activeId, onOpen, onRename, onDelete }) {
   )
 }
 
+// readable text of one chat message, stored in MongoDB next to the display data the page needs to redraw it
+const textOf = m => m.r === 'u' ? (m.t + (m.file ? ` [attached: ${m.file}]` : ''))
+  : m.k === 'q' ? FOLLOW[m.i]?.q : m.k === 'g' ? SUMMARY : m.k === 'x' ? (RES.find(r => r.tag === m.tag)?.explain || 'Explanation')
+  : m.k === 'd' ? `Sections that apply to ${m.name}: ` + DOC_SECTIONS.map(d => `${d[0]} ${d[1]} (${d[3]}%)`).join('; ') : (m.t || '')
+const toServer = m => {
+  const { instant, docId, ...display } = m
+  return { role: m.r === 'u' ? 'user' : 'assistant', content: textOf(m).slice(0, 20000), display, attachments: docId ? [docId] : [],
+    citations: m.k === 'g' ? LAWS.map(([, act, section]) => ({ act, section })) : [],
+    steps: m.k === 'g' ? AGENT_STEPS.map(([name, summary]) => ({ name, summary, status: 'ok' })) : [] }
+}
+const fromServer = s => ({ id: s.id, title: s.title, renamed: true, at: new Date(s.updatedAt).getTime(), mode: s.mode, ...(s.uiState || {}),
+  phase: s.uiState?.phase === 'typing' ? 'idle' : (s.uiState?.phase || 'idle'),
+  msgs: s.messages.map(m => m.display || (m.role === 'user' ? { r: 'u', t: m.content } : { r: 'a', k: 'c', t: m.content })) })
+
 export default function Advisor() {
+  const apiMode = useApiMode()
+  const fileRef = useRef(null)          // the real File for the attachment (uploaded in API mode)
+  const server = useRef({})             // local conversation id -> { sid, ids: [server message ids] }
+  const syncing = useRef(false)
+  const [kick, setKick] = useState(0)
   const [msgs, setMsgs] = useState([])
   const [phase, setPhase] = useState('idle') // idle | typing | asking | guidance
   const [mode, setMode] = useState('agent')  // agent: finds resources and lawyers · chat: explains them
   const [fu, setFu] = useState(0)
   const [text, setText] = useState('')
   const [file, setFile] = useState(null)
-  const [convs, setConvs] = useState(loadConvs)
+  const [convs, setConvs] = useState(() => apiMode ? [] : loadConvs())
   const [activeId, setActiveId] = useState(null)
   const [histOpen, setHistOpen] = useState(false)
   const [delConv, setDelConv] = useState(null)
@@ -211,7 +235,35 @@ export default function Advisor() {
   const end = useRef(null); const toast = useToast(); const nav = useNavigate()
   useEffect(() => { const box = end.current?.closest('.chat-scroll'); if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }) }, [msgs, phase, fu])
   const hasGuidance = msgs.some(m => m.k === 'g')
-  useEffect(() => { try { localStorage.setItem(CKEY, JSON.stringify(convs)) } catch { /* storage unavailable */ } }, [convs])
+  useEffect(() => { if (!apiMode) try { localStorage.setItem(CKEY, JSON.stringify(convs)) } catch { /* storage unavailable */ } }, [convs])
+  // API mode: previous conversations come from MongoDB (ai_sessions + ai_messages), only this account's
+  useEffect(() => {
+    if (!apiMode) return
+    api.get('/ai/sessions?limit=30').then(r => Promise.all(r.items.map(x => api.get(`/ai/sessions/${x.id}`)))).then(full => {
+      full.forEach(x => { server.current[x.id] = { sid: x.id, ids: x.messages.map(m => m.id) } })
+      setConvs(full.map(fromServer))
+    }).catch(e => toast(e.message, 'error'))
+  }, [apiMode])
+  // API mode: push new messages of the open conversation, then its title / mode / state
+  useEffect(() => {
+    if (!apiMode || !activeId || syncing.current) return
+    const c = convs.find(x => x.id === activeId); if (!c || phase === 'typing') return
+    const rec = server.current[c.id]
+    if (rec && rec.ids.length >= c.msgs.length && rec.title === c.title && rec.state === JSON.stringify([c.mode, c.area, c.first, c.facts, c.fu, c.phase])) return
+    syncing.current = true
+    ;(async () => {
+      let r = server.current[c.id]
+      if (!r) { const created = await api.post('/ai/sessions', { mode: c.mode || 'agent' }); r = server.current[c.id] = { sid: created.id, ids: [] } }
+      for (const m of c.msgs.slice(r.ids.length)) {
+        const saved = await api.post(`/ai/sessions/${r.sid}/messages`, toServer(m)); r.ids.push(saved.id)
+        if (m.k === 'd') { const u = [...c.msgs].reverse().find(x => x.r === 'u' && x.file === m.name && x.docId); if (u) await api.post('/ai/analyses', { documentId: u.docId, sessionId: r.sid, extractionMethod: 'text_layer',
+          applicableSections: DOC_SECTIONS.map(([section, heading, reason, matchScore]) => ({ act: 'Rent restriction law (ICT)', section, heading, reason, matchScore })) }).catch(() => {}) }
+      }
+      await api.patch(`/ai/sessions/${r.sid}`, { title: c.title.slice(0, 120), mode: c.mode || 'agent', uiState: { area: c.area, first: c.first, facts: c.facts, fu: c.fu, phase: c.phase } })
+      r.title = c.title; r.state = JSON.stringify([c.mode, c.area, c.first, c.facts, c.fu, c.phase])
+    })().catch(e => toast(`Could not save this conversation: ${e.message}`, 'error')).finally(() => { syncing.current = false; setKick(k => k + 1) })
+  }, [convs, activeId, phase, kick])
+  const vote = (i, helpful) => { const id = server.current[activeId]?.ids[i]; if (apiMode && id) api.post(`/ai/messages/${id}/feedback`, { helpful }).catch(() => {}) }
   // save the current conversation whenever it changes (not while the assistant is still typing)
   useEffect(() => {
     if (skipSave.current) { skipSave.current = false; return }
@@ -229,7 +281,8 @@ export default function Advisor() {
     setMsgs(c.msgs.map(m => ({ ...m, instant: true }))); setPhase(c.phase === 'typing' ? 'idle' : c.phase); setFu(c.fu || 0); setFacts(c.facts || []); setFirst(c.first || ''); setMode(c.mode || 'agent'); setArea(c.area || 'Property · Tenancy & eviction'); setActiveId(c.id)
   }
   const renameConv = (id, title) => setConvs(cs => cs.map(c => c.id === id ? { ...c, title, renamed: true } : c))
-  const removeConv = c => {
+  const removeConv = async c => {
+    if (apiMode && server.current[c.id]) { try { await api.del(`/ai/sessions/${server.current[c.id].sid}`) } catch (e) { toast(e.message, 'error'); return } delete server.current[c.id] }
     setConvs(cs => cs.filter(x => x.id !== c.id))
     if (c.id === activeId) { skipSave.current = true; setMsgs([]); setPhase('idle'); setFu(0); setFacts([]); setFirst(''); setMode('agent'); setActiveId(null) }
     toast('Conversation deleted', 'info')
@@ -240,10 +293,15 @@ export default function Advisor() {
   const ask = (i) => { setPhase('typing'); setTimeout(() => { setMsgs(m => [...m, { r: 'a', k: 'q', i }]); setPhase('asking') }, 1100) }
   const switchMode = (m) => { if (m === mode) return; setMode(m); toast(m === 'agent' ? 'Agent mode: I will find resources and lawyers for your problem' : 'Chat mode: ask me to explain any resource in plain words', 'info') }
   const explain = (tag) => { setMode('chat'); setMsgs(m => [...m, { r: 'u', t: `Explain ${LAWS.find(x => x[0] === tag)[2]} in simple words` }]); reply({ r: 'a', k: 'x', tag }, phase === 'asking' ? 'asking' : (hasGuidance ? 'guidance' : 'idle')) }
-  const send = (t) => {
+  const send = async (t) => {
     if (phase === 'typing') return
     if (file) {  // document attached in the AI chat -> applicable sections and why
-      setMsgs(m => [...m, { r: 'u', t: t.trim() || 'Please check this document.', file }]); setText(''); const f = file; setFile(null)
+      let docId
+      if (apiMode && fileRef.current) {   // the file goes to My Documents (private); only its id is linked to the chat
+        try { docId = (await api.upload('/documents', fileRef.current, { purpose: 'ai_analysis' })).id } catch (e) { toast(e.message, 'error'); return }
+        fileRef.current = null
+      }
+      setMsgs(m => [...m, { r: 'u', t: t.trim() || 'Please check this document.', file, ...(docId ? { docId } : {}) }]); setText(''); const f = file; setFile(null)
       reply({ r: 'a', k: 'd', name: f }, phase === 'typing' ? 'idle' : phase, 1600); return
     }
     if (!t.trim()) return
@@ -304,7 +362,7 @@ export default function Advisor() {
               <div className="ans-block ans-sum">{FOLLOW[m.i].q}
                 {phase === 'asking' && fu === m.i && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>{FOLLOW[m.i].opts.map(o => <button key={o} className="chip" onClick={() => send(o)}>{o}</button>)}</div>}</div>
             </motion.div>
-          ) : m.k === 'g' ? <Guidance key={i} instant={m.instant} toast={toast} nav={nav} onSrc={setSrc} onExplain={explain} onConnect={setConnect} problem={problem} />
+          ) : m.k === 'g' ? <Guidance key={i} instant={m.instant} toast={toast} nav={nav} onSrc={setSrc} onExplain={explain} onConnect={setConnect} problem={problem} onVote={v => vote(i, v)} />
             : m.k === 'x' ? <Explain key={i} tag={m.tag} onSrc={setSrc} instant={m.instant} />
             : m.k === 'd' ? <DocReview key={i} name={m.name} onSrc={setSrc} />
             : <ChatReply key={i} text={m.t} onSrc={setSrc} action={m.act === 'agent' ? <Btn size="sm" icon={Bot} onClick={() => switchMode('agent')}>Switch to Agent mode</Btn> : null} />)}
@@ -314,7 +372,7 @@ export default function Advisor() {
         <div className="composer">
           {file && <div className="badge info" style={{ marginBottom: 8 }}><FileText size={12} />{file}<button onClick={() => setFile(null)} aria-label="Remove attachment"><X size={12} /></button></div>}
           <div className="comp-box">
-            <label className="icon-btn" style={{ cursor: 'pointer' }} title="Attach a document to check which sections apply" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Attach a document</span><input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={e => { const fl = e.target.files[0]; e.target.value = ''; if (!fl) return; const er = checkFile(fl); er ? toast(er, 'error') : setFile(fl.name) }} /></label>
+            <label className="icon-btn" style={{ cursor: 'pointer' }} title="Attach a document to check which sections apply" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Attach a document</span><input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={e => { const fl = e.target.files[0]; e.target.value = ''; if (!fl) return; const er = checkFile(fl); er ? toast(er, 'error') : (fileRef.current = fl, setFile(fl.name)) }} /></label>
             <textarea rows={1} maxLength={2000} value={text} placeholder={file ? 'Add a note about this document (optional)…' : phase === 'asking' ? 'Type your answer…' : mode === 'chat' ? 'Ask me to explain a resource…' : 'Type your question...'} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} aria-label="Message" />
             <button type="button" className="send-round" onClick={() => send(text)} disabled={(!text.trim() && !file) || phase === 'typing'} aria-label="Send"><ArrowRight size={20} /></button>
           </div>

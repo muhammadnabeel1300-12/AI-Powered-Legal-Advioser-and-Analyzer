@@ -1,0 +1,200 @@
+[
+ {
+  "id": "I-00",
+  "name": "API and MongoDB are reachable through the front-end proxy",
+  "res": "PASS",
+  "info": "{'ok': True, 'env': 'development', 'database': 'pakistan_legal_advisor', 'mongodb': '9.0.9', 'paymentGateway': False, 'aiGeneration': 'client-prototype'}"
+ },
+ {
+  "id": "I-01",
+  "name": "Lawyer registration + 6-digit verification code work through the API",
+  "res": "PASS",
+  "info": "{'user': {'id': '6b26c3a239165becf1025409', 'email': 'qa.lawyer.7702559@example.com', 'phone': '+923447702559', 'role': 'lawyer', 'status': 'pending_verification', 'fullName': 'Adv. QA Lawyer 7702559', 'city': 'Lahore', 'preferredLanguage': 'en', 'emailVerifiedAt': None, 'phoneVerifiedAt': None, 'cr"
+ },
+ {
+  "id": "I-02",
+  "name": "A portal page without signing in redirects to the login page",
+  "res": "PASS",
+  "info": "http://localhost:5173/login"
+ },
+ {
+  "id": "I-03",
+  "name": "Admin portal is closed without a session",
+  "res": "PASS",
+  "info": "http://localhost:5173/login"
+ },
+ {
+  "id": "I-04",
+  "name": "Citizen sign-up creates the account in MongoDB",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-05",
+  "name": "A second account with the same email is refused with a clear message",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-06",
+  "name": "Wrong password shows the error and stays on login",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-07",
+  "name": "Citizen signs in with the real account",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-08",
+  "name": "Session survives a page reload (httpOnly refresh cookie)",
+  "res": "PASS",
+  "info": "http://localhost:5173/user/dashboard"
+ },
+ {
+  "id": "I-09",
+  "name": "Access token is not kept in localStorage",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-10",
+  "name": "Find a Lawyer lists approved lawyers from MongoDB",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-11",
+  "name": "Pending, rejected and suspended lawyers are hidden",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-12",
+  "name": "City filter works on API data",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-13",
+  "name": "Consultation request is saved (button turns to Request pending)",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-14",
+  "name": "New case gets a case number and opens its tracking page",
+  "res": "PASS",
+  "info": "http://localhost:5173/user/cases/PK-2041"
+ },
+ {
+  "id": "I-15",
+  "name": "Case list shows the new case from MongoDB",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-16",
+  "name": "PDF upload is stored (metadata in MongoDB, file on disk)",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-17",
+  "name": "AI conversation (questions, follow-ups, guidance) is stored per account",
+  "res": "PASS",
+  "info": "6"
+ },
+ {
+  "id": "I-18",
+  "name": "Agent steps and citations are stored with the guidance, labelled as client prototype",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-19",
+  "name": "Conversation history reloads from the server",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-20",
+  "name": "Approved lawyer signs in to the lawyer portal",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-21",
+  "name": "The request from the citizen portal reaches the lawyer (real data, citizen name shown)",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-22",
+  "name": "Lawyer accepts the request",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-23",
+  "name": "Chat messages are stored in MongoDB",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-24",
+  "name": "Document shared privately in the accepted chat",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-25",
+  "name": "Payment record is created as \"initiated\" (never marked paid without a gateway)",
+  "res": "PASS",
+  "info": "[{'id': '6b26c3e339165becf1025478', 'reference': 'PAY-20261219-157F280A', 'payerId': '6b26c3ac39165becf1025448', 'payeeLawyerId': '6b26c3a339165becf1025414', 'purpose': 'consultation', 'serviceRef': {'type': 'conversation', 'id': '6b26c3b639165becf1025451'}, 'amountMinor': 200000, 'currency': 'PKR',"
+ },
+ {
+  "id": "I-26",
+  "name": "Payment history page shows the record",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-27",
+  "name": "Citizen is notified that the lawyer accepted",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-28",
+  "name": "Super Admin signs in",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-29",
+  "name": "Admin approval is saved (lawyer verificationStatus = approved)",
+  "res": "PASS",
+  "info": "approved"
+ },
+ {
+  "id": "I-30",
+  "name": "Lawyer Approvals log shows the decision from MongoDB",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-31",
+  "name": "Permissioned Admin cannot open Admin Management",
+  "res": "PASS",
+  "info": ""
+ },
+ {
+  "id": "I-32",
+  "name": "The API also refuses it (403), not only the page",
+  "res": "PASS",
+  "info": "403"
+ }
+]

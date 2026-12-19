@@ -1,9 +1,10 @@
-import React from 'react'
+﻿import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { MotionConfig } from 'framer-motion'
 import App from './App'
 import { ToastProvider, readPrefs, applyPrefs } from './components/ui'
+import { SessionProvider } from './components/session'
 applyPrefs(readPrefs())
 import '@fontsource/poppins/400.css'
 import '@fontsource/poppins/500.css'
@@ -15,7 +16,7 @@ import './styles/additions.css'
 createRoot(document.getElementById('root')).render(
   <MotionConfig reducedMotion="user">
     <ToastProvider>
-      <BrowserRouter><App /></BrowserRouter>
+      <SessionProvider><BrowserRouter><App /></BrowserRouter></SessionProvider>
     </ToastProvider>
   </MotionConfig>
 )

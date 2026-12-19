@@ -4,10 +4,11 @@ import { Link, useParams, useNavigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { BadgeCheck, MapPin, Star, Briefcase, GraduationCap, Languages, Scale, Phone, Lock, Share2, ArrowLeft, Video, Building2, Check, Mail, Gavel, MessageSquare } from 'lucide-react'
 import { Tilt, PageHeader, Btn, Avatar, Badge, SearchBox, Modal, Field, useToast, Empty, Pattern, Switch } from '../../components/ui'
-import { LAWYERS } from '../../data/mock'
+import { PageSkeleton } from '../../components/ui'
+import { useLawyers, useLawyer } from '../../components/directory'
+import { useApiMode } from '../../components/session'
 
 const coverBg = i => ['linear-gradient(120deg,#075F41,var(--c1))', 'linear-gradient(120deg,#075F41,#2F6F4F)', 'linear-gradient(120deg,#0F3D24,#2A6F55)'][i % 3]
-const verified = LAWYERS.filter(l => l.status === 'Verified')
 
 // Shows "Request", or the state of an existing request so the citizen cannot send duplicates
 export function ReqBtn({ l, onReq, block, big, size, label }) {
@@ -25,7 +26,8 @@ const CITY_PILLS = ['All', 'Islamabad', 'Lahore', 'Karachi']
 export function Marketplace() {
   const [city, setCity] = useState('All')
   const [req, setReq] = useState(null)
-  const rows = verified.filter(l => city === 'All' || l.city === city).sort((a, b) => b.rating - a.rating)
+  const { list, loading, error } = useLawyers()
+  const rows = list.filter(l => l.status === 'Verified').filter(l => city === 'All' || l.city === city).sort((a, b) => b.rating - a.rating)
   return (
     <>
       <div className="fl-head">
@@ -34,7 +36,7 @@ export function Marketplace() {
           {CITY_PILLS.map(c => <button key={c} type="button" className={`pill-btn ${city === c ? 'on' : ''}`} aria-pressed={city === c} onClick={() => setCity(c)}>{c}</button>)}
         </div>
       </div>
-      {rows.length === 0 ? <div className="card"><Empty kind="people" title={`No verified lawyer in ${city} yet`} text="Choose another city, or ask the AI assistant to recommend a lawyer." action={<Btn onClick={() => setCity('All')}>Show all cities</Btn>} /></div> :
+      {error ? <div className="callout danger" role="alert">{error}</div> : loading ? <PageSkeleton /> : rows.length === 0 ? <div className="card"><Empty kind="people" title={`No verified lawyer in ${city} yet`} text="Choose another city, or ask the AI assistant to recommend a lawyer." action={<Btn onClick={() => setCity('All')}>Show all cities</Btn>} /></div> :
         <div className="fl-grid">
           <AnimatePresence>{rows.map((l, i) => (
             <motion.article key={l.id} layout className="lw-card fl-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: i * .04 }}>
@@ -71,8 +73,12 @@ export function ConsultFlow({ lawyer, onClose, problem: pre = '', source = 'Find
   const close = () => { onClose(); setTimeout(() => setStep(1), 300) }
   const items = [['summary', 'Problem description and case summary', 'What you wrote and the facts you confirmed'], ...(fromAI ? [['guidance', 'AI guidance and the sections it found', 'The resources from your AI conversation']] : []), ['contact', 'My contact details', 'Phone and email']]
   const next = () => { if (problem.trim().length < 15) { setErr('Describe your problem in at least 15 characters so the lawyer understands it.'); return } setStep(2) }
-  const send = () => {
-    request({ lawyer, problem: problem.trim(), caseId: 'PK-2041', source, mode, time, shared: items.filter(([k]) => share[k]).map(([, a]) => a) })
+  const [busy, setBusy] = useState(false)
+  const send = async () => {
+    setBusy(true)
+    try { await request({ lawyer, problem: problem.trim(), caseId: 'PK-2041', source, mode, time, shared: items.filter(([k]) => share[k]).map(([, a]) => a) }) }
+    catch { setBusy(false); return }       // the error was already shown
+    setBusy(false)
     toast(`Request sent to ${lawyer.name}. You will be notified when it is accepted.`, 'success', { action: { label: 'View', run: () => nav('/user/messages') } }); close()
   }
   return (
@@ -87,7 +93,7 @@ export function ConsultFlow({ lawyer, onClose, problem: pre = '', source = 'Find
           <div className="m-actions"><Btn onClick={close}>Cancel</Btn><Btn variant="primary" onClick={next}>Continue</Btn></div></> : <>
           <div className="callout gold" style={{ marginBottom: 14 }}><Lock size={16} color="var(--gold)" /><span>Nothing is shared until you agree. The lawyer sees only what you switch on, and you can stop sharing at any time.</span></div>
           {items.map(([k, a, b]) => <div key={k} className="list-row"><div className="grow"><b>{a}</b><span className="s">{b}</span></div><Switch on={share[k]} onChange={v => setShare({ ...share, [k]: v })} label={a} /></div>)}
-          <div className="m-actions"><Btn onClick={() => setStep(1)}>Back</Btn><Btn variant="gold" icon={Share2} onClick={send}>Agree & send request</Btn></div></>}
+          <div className="m-actions"><Btn onClick={() => setStep(1)}>Back</Btn><Btn variant="gold" icon={Share2} onClick={send} disabled={busy} aria-busy={busy}>{busy ? 'Sending…' : 'Agree & send request'}</Btn></div></>}
       </>}
     </Modal>
   )
@@ -95,10 +101,15 @@ export function ConsultFlow({ lawyer, onClose, problem: pre = '', source = 'Find
 
 export function PublicProfile() {
   const { id } = useParams()
-  const l = LAWYERS.find(x => x.id === id) || verified[0]
+  const { list } = useLawyers(); const apiMode = useApiMode()
+  const { lawyer: found, loading, error } = useLawyer(id)
+  const l = found || (apiMode ? null : list.filter(x => x.status === 'Verified')[0])
   const [req, setReq] = useState(null)
   const st = useLocation().state || {}
   const toast = useToast()
+  if (loading) return <PageSkeleton />
+  if (!l) return <div className="card"><Empty kind="people" title="Lawyer not found" text={error || 'This profile is not available.'} action={<Link to="/user/lawyers" className="btn primary">Find a Lawyer</Link>} /></div>
+  const reviews = l.reviewList ? l.reviewList.map((r, i) => [`Client ${i + 1}`, r.rating, r.comment || 'No comment']) : [['Sample client A.', 5, 'Explained everything patiently and clearly.'], ['Sample client B.', 4, 'Prompt responses and honest advice.']]
   return (
     <>
             <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 20 }}>
@@ -118,7 +129,7 @@ export function PublicProfile() {
           <div className="card"><h2 className="sec">About</h2><p className="sub" style={{ lineHeight: 1.8, fontSize: 15 }}>{l.bio} Believes legal help should be understandable, and begins each consultation by explaining the process and likely timelines in plain Urdu or English.</p></div>
           <div className="card"><h2 className="sec" style={{ marginBottom: 14 }}>Professional experience</h2><div className="tl-list">{[['Independent Advocate', '2018 – Present', 'Practice focused on ' + l.spec.toLowerCase() + ' matters before civil and family courts.'], ['Associate Advocate, Sample Chambers', '2014 – 2018', 'Drafting, research and court appearances.']].map(([a, b, c]) => <div className="tl-item done" key={a}><div className="pt" /><b>{a}</b><span>{b}</span><p className="sub" style={{ fontSize: 13, marginTop: 3 }}>{c}</p></div>)}</div></div>
           <div className="card"><h2 className="sec" style={{ marginBottom: 10 }}>Education</h2>{[['LL.B. (Hons)', 'Sample University', '2012'], ['Bar-at-Law', 'Sample Institute', '2014']].map(([a, b, c]) => <div className="list-row" key={a}><span className="ico gold"><GraduationCap size={16} /></span><div className="grow"><b>{a}</b><span className="s">{b} · {c}</span></div></div>)}</div>
-          <div className="card"><h2 className="sec" style={{ marginBottom: 10 }}>Reviews</h2>{[['Sample client A.', 5, 'Explained everything patiently and clearly.'], ['Sample client B.', 4, 'Prompt responses and honest advice.']].map(([n, r, t]) => <div className="list-row" key={n}><Avatar name={n} size={34} /><div className="grow"><b>{n}</b><span className="s">{t}</span></div><span style={{ display: 'flex', gap: 2 }}>{Array.from({ length: r }, (_, i) => <Star key={i} size={13} fill="var(--gold)" color="var(--gold)" />)}</span></div>)}<div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>Sample reviews for prototype.</div></div>
+          <div className="card"><h2 className="sec" style={{ marginBottom: 10 }}>Reviews</h2>{reviews.length === 0 && <p className="muted" style={{ fontSize: 13 }}>No reviews yet.</p>}{reviews.map(([n, r, t]) => <div className="list-row" key={n}><Avatar name={n} size={34} /><div className="grow"><b>{n}</b><span className="s">{t}</span></div><span style={{ display: 'flex', gap: 2 }}>{Array.from({ length: r }, (_, i) => <Star key={i} size={13} fill="var(--gold)" color="var(--gold)" />)}</span></div>)}{!l.reviewList && <div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>Sample reviews for prototype.</div>}</div>
         </div>
         <div style={{ display: 'grid', gap: 18, alignSelf: 'start' }}>
           <div className="card"><h3 style={{ marginBottom: 12 }}>Practice areas</h3><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{(l.spec === 'Family Law' ? ['Khula', 'Dower recovery', 'Custody', 'Maintenance'] : ['Tenancy & eviction', 'Possession', 'Inheritance', 'Sale agreements']).map(x => <span className="chip" key={x}>{x}</span>)}</div></div>

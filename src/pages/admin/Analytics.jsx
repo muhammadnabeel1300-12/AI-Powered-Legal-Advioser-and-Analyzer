@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { ResponsiveContainer, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { UserPlus, Sparkles, BadgeCheck, FilePlus2 } from 'lucide-react'
-import { PageHeader, Seg, ChartTip, Legend, Btn, useToast } from '../../components/ui'
-import { growth, consults, categories, usersVsLawyers, activity } from '../../data/mock'
+import { PageHeader, Seg, ChartTip, Legend, Btn, useToast, PageSkeleton } from '../../components/ui'
+import * as mock from '../../data/mock'
+import { useOverview } from '../../components/overview'
+import { ago } from '../../lib/api'
 
 const ax = { tickLine: false, axisLine: false, tick: { fontSize: 11, fill: 'var(--text-2)' } }
 const COL = ['var(--c1)', 'var(--c2)', '#B5543F', '#2E8B57', '#9AA5B8']
@@ -32,11 +34,20 @@ export default function AdminAnalytics() {
   const [range, setRange] = useState('Monthly')
   const toast = useToast()
   const icons = { user: UserPlus, ai: Sparkles, verify: BadgeCheck, case: FilePlus2 }
+  const ov = useOverview(); const d = ov.data
+  if (ov.loading) return <PageSkeleton />
+  // API mode: real figures from MongoDB (zeros on an empty database). Demo mode: the prototype's sample figures.
+  const growth = ov.apiMode ? (d?.growth || { Daily: [], Weekly: [], Monthly: [], Yearly: [] }) : mock.growth
+  const categories = ov.apiMode ? (d?.categories || []) : mock.categories
+  const consults = ov.apiMode ? (d?.monthly || []) : mock.consults
+  const usersVsLawyers = ov.apiMode ? (d?.monthly || []) : mock.usersVsLawyers
+  const KIND = a => /lawyer|verif/.test(a) ? 'verify' : /case/.test(a) ? 'case' : /ai|analys/.test(a) ? 'ai' : 'user'
+  const activity = ov.apiMode ? (d?.activity || []).map(a => ({ k: KIND(a.action), t: a.action.replace(/[._]/g, ' ').replace(/^\w/, c => c.toUpperCase()), d: a.actorName || 'System', time: ago(a.createdAt) })) : mock.activity
   return (
     <>
       <PageHeader eyebrow="Intelligence" title="Platform Analytics" desc="Understand growth, usage and the legal topics citizens need most.">
         <Seg options={['Daily', 'Weekly', 'Monthly', 'Yearly']} value={range} onChange={setRange} />
-        <Btn onClick={() => toast('Date range applied: last 12 months')}>Last 12 months</Btn>
+        {!ov.apiMode && <Btn onClick={() => toast('Date range applied: last 12 months')}>Last 12 months</Btn>}
       </PageHeader>
       <div className="grid g-8-4" style={{ marginBottom: 18 }}>
         <div className="card"><div className="card-head"><div><h3>User growth</h3><div className="card-sub">Registrations with previous-period comparison</div></div><Legend items={[['var(--c1)', 'Current'], ['var(--c2)', 'Previous']]} /></div>
@@ -52,7 +63,7 @@ export default function AdminAnalytics() {
           <ResponsiveContainer width="100%" height={250}><BarChart data={usersVsLawyers} margin={{ left: -14 }} barGap={4}><CartesianGrid stroke="var(--line-2)" vertical={false} /><XAxis dataKey="name" {...ax} /><YAxis {...ax} /><Tooltip content={<ChartTip />} cursor={{ fill: 'var(--line-2)' }} /><Bar dataKey="Users" fill="var(--c1)" radius={[1, 1, 0, 0]} animationDuration={900} /><Bar dataKey="Lawyers" fill="var(--c2)" radius={[1, 1, 0, 0]} animationDuration={900} /></BarChart></ResponsiveContainer></div>
       </div>
       <div className="card"><h3>Platform activity timeline</h3><div className="card-sub">Registrations, cases, consultations and verification events</div>
-        <div className="tl-list" style={{ marginTop: 10 }}>{activity.map((a, i) => { const I = icons[a.k]; return <div key={i} className={`tl-item ${i < 3 ? 'done' : ''}`}><div className="pt"><I size={10} /></div><b>{a.t}</b><span>{a.d} · {a.time}</span></div> })}</div></div>
+        <div className="tl-list" style={{ marginTop: 10 }}>{activity.length === 0 && <p className="muted" style={{ fontSize: 13 }}>No activity yet.</p>}{activity.map((a, i) => { const I = icons[a.k]; return <div key={i} className={`tl-item ${i < 3 ? 'done' : ''}`}><div className="pt"><I size={10} /></div><b>{a.t}</b><span>{a.d} · {a.time}</span></div> })}</div></div>
     </>
   )
 }

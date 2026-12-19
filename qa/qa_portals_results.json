@@ -115,9 +115,9 @@
   {
    "id": "P-nav-admin",
    "cat": "Functional",
-   "name": "All 7 admin sidebar links work and highlight the active page",
+   "name": "All 9 admin sidebar links work and highlight the active page",
    "res": "PASS",
-   "info": "7/7"
+   "info": "9/9"
   },
   {
    "id": "P-l-accept-confirm",
@@ -828,5 +828,5 @@
   }
  ],
  "errors": [],
- "time": "2026-12-15 21:12"
+ "time": "2026-12-19 22:19"
 }

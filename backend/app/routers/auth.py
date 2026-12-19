@@ -1,0 +1,305 @@
+﻿"""Registration, login, refresh, logout, account verification and password reset (UC-01, FR-01..FR-05)."""
+from datetime import timedelta
+
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
+
+from ..config import settings
+from ..db import get_db
+from ..deps import client_info, current_user
+from ..schema import BAR_COUNCILS, LEGAL_AREAS
+from ..security import DUMMY_HASH, check_password, hash_password, password_problem, rate_limit
+from ..services import auth_service as A
+from ..services.activity import audit, notify_admins
+from ..utils import now
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+WRONG = "The email, phone number or password is not correct. Check them and try again."
+
+
+def _pw(v: str) -> str:
+    p = password_problem(v)
+    if p:
+        raise ValueError(p)
+    return v
+
+
+def _phone(v: str | None) -> str | None:
+    if v in (None, ""):
+        return None
+    p = A.normalize_phone(v)
+    if not p:
+        raise ValueError("Enter a Pakistani mobile number, for example 0300 1234567.")
+    return p
+
+
+class CitizenIn(BaseModel):
+    fullName: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    phone: str | None = None
+    password: str
+    city: str | None = Field(None, max_length=60)
+    acceptTerms: bool
+
+    @field_validator("password")
+    @classmethod
+    def pw_ok(cls, v):
+        return _pw(v)
+
+    @field_validator("phone")
+    @classmethod
+    def phone_ok(cls, v):
+        return _phone(v)
+
+    @field_validator("fullName")
+    @classmethod
+    def name_ok(cls, v):
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Enter your full name.")
+        return v
+
+    @field_validator("acceptTerms")
+    @classmethod
+    def terms(cls, v):
+        if not v:
+            raise ValueError("Please accept the Terms and Privacy Policy.")
+        return v
+
+
+class LawyerIn(CitizenIn):
+    phone: str
+    barCouncil: str
+    enrolmentNo: str = Field(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9/\-]+$")
+    practiceAreas: list[str] = Field(min_length=1, max_length=2)
+    experienceYears: int = Field(ge=0, le=70)
+    city: str = Field(min_length=2, max_length=60)
+    languages: list[str] = Field(default_factory=lambda: ["Urdu", "English"], max_length=8)
+    consultationFee: int = Field(0, ge=0, le=1_000_000)
+
+    @field_validator("barCouncil")
+    @classmethod
+    def bar(cls, v):
+        if v not in BAR_COUNCILS:
+            raise ValueError("Choose your bar council from the list.")
+        return v
+
+    @field_validator("practiceAreas")
+    @classmethod
+    def areas(cls, v):
+        v = sorted({a.lower() for a in v})
+        if any(a not in LEGAL_AREAS for a in v):
+            raise ValueError("Practice areas can be property and/or family.")
+        return v
+
+
+class LoginIn(BaseModel):
+    identifier: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+    remember: bool = False
+
+
+class IdentIn(BaseModel):
+    identifier: str = Field(min_length=3, max_length=254)
+
+
+class CodeIn(IdentIn):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class ResetIn(CodeIn):
+    newPassword: str
+
+    @field_validator("newPassword")
+    @classmethod
+    def pw_ok(cls, v):
+        return _pw(v)
+
+
+class ChangeIn(BaseModel):
+    currentPassword: str = Field(min_length=1, max_length=128)
+    newPassword: str
+
+    @field_validator("newPassword")
+    @classmethod
+    def pw_ok(cls, v):
+        return _pw(v)
+
+
+def _new_user(body: CitizenIn, role: str, status: str) -> dict:
+    t = now()
+    return {"email": body.email.lower(), "phone": body.phone, "passwordHash": hash_password(body.password), "role": role,
+            "status": status, "fullName": body.fullName, "city": body.city, "preferredLanguage": "en",
+            "emailVerifiedAt": None, "phoneVerifiedAt": None,
+            "security": {"failedLoginCount": 0, "lockedUntil": None, "lastLoginAt": None, "passwordChangedAt": t, "tokenVersion": 0},
+            "deletedAt": None, "createdAt": t, "updatedAt": t}
+
+
+def _insert_user(db: Database, doc: dict) -> dict:
+    try:
+        doc["_id"] = db.users.insert_one(doc).inserted_id
+    except DuplicateKeyError as e:
+        what = "phone number" if "phone" in str(e) else "email"
+        raise HTTPException(409, f"An account with this {what} already exists. Log in or reset your password.")
+    return doc
+
+
+@router.post("/register/citizen", status_code=201, dependencies=[Depends(rate_limit("register", 10, 600))])
+def register_citizen(body: CitizenIn, request: Request, db: Database = Depends(get_db)):
+    """Citizens can use the platform at once (no verification step), and may verify their e-mail later."""
+    user = _insert_user(db, _new_user(body, "citizen", "active"))
+    audit(db, user, "user.register", "auth", "user", user["_id"], {"role": "citizen"}, client_info(request))
+    return {"user": A.public_user(db, user), "verification": A.send_code(db, user, "verify_account")}
+
+
+@router.post("/register/lawyer", status_code=201, dependencies=[Depends(rate_limit("register", 10, 600))])
+def register_lawyer(body: LawyerIn, request: Request, db: Database = Depends(get_db)):
+    """Lawyer: account (pending code) + professional profile (pending admin approval) + verification request."""
+    if db.lawyers.find_one({"barCouncil": body.barCouncil, "enrolmentNo": body.enrolmentNo.upper()}):
+        raise HTTPException(409, "This enrolment number is already registered with this bar council.")
+    user = _insert_user(db, _new_user(body, "lawyer", "pending_verification"))
+    t = now()
+    try:
+        lp = {"userId": user["_id"], "barCouncil": body.barCouncil, "enrolmentNo": body.enrolmentNo.upper(),
+              "practiceAreas": body.practiceAreas, "specialization": "Family Law" if body.practiceAreas == ["family"] else "Property Disputes" if body.practiceAreas == ["property"] else "Property and Family Law",
+              "experienceYears": body.experienceYears, "city": body.city, "languages": body.languages,
+              "consultationFee": {"amount": body.consultationFee, "currency": "PKR"}, "feeRange": None, "bio": None,
+              "verificationStatus": "pending", "verifiedAt": None, "ratingAvg": 0.0, "reviewCount": 0, "createdAt": t, "updatedAt": t}
+        lp["_id"] = db.lawyers.insert_one(lp).inserted_id
+        db.lawyer_verifications.insert_one({"lawyerId": lp["_id"], "status": "submitted", "documents": [], "decisions": [], "createdAt": t, "updatedAt": t})
+    except Exception:
+        db.users.delete_one({"_id": user["_id"]})          # no half-created lawyer (standalone server: no transactions)
+        db.lawyers.delete_one({"userId": user["_id"]})
+        raise
+    audit(db, user, "lawyer.register", "lawyer", "lawyer", lp["_id"], {"barCouncil": body.barCouncil}, client_info(request))
+    notify_admins(db, "lawyers.verify", "verification", "New lawyer registration", f"{body.fullName} ({body.barCouncil}) is waiting for review.",
+                  f"/admin/lawyers/{lp['_id']}")
+    return {"user": A.public_user(db, user), "verification": A.send_code(db, user, "verify_account")}
+
+
+@router.post("/verify", dependencies=[Depends(rate_limit("code", 20, 600))])
+def verify_account(body: CodeIn, db: Database = Depends(get_db)):
+    user = A.find_by_identifier(db, body.identifier)
+    if not user:
+        raise HTTPException(400, "That code is not correct. Check the message and try again.")
+    A.check_code(db, user, "verify_account", body.code, consume=True)
+    t = now()
+    upd = {"emailVerifiedAt": user.get("emailVerifiedAt") or t, "updatedAt": t}
+    if user["role"] == "lawyer":
+        upd["phoneVerifiedAt"] = t
+    if user["status"] == "pending_verification":
+        upd["status"] = "active"
+    db.users.update_one({"_id": user["_id"]}, {"$set": upd})
+    audit(db, user, "user.verify", "auth", "user", user["_id"])
+    return {"verified": True, "status": upd.get("status", user["status"])}
+
+
+@router.post("/verify/resend", dependencies=[Depends(rate_limit("code", 20, 600))])
+def resend_code(body: IdentIn, db: Database = Depends(get_db)):
+    user = A.find_by_identifier(db, body.identifier)
+    if user and not user.get("emailVerifiedAt"):
+        return A.send_code(db, user, "verify_account")
+    return {"sentTo": None, "expiresInMinutes": settings.code_minutes}
+
+
+@router.post("/login", dependencies=[Depends(rate_limit("login", 20, 60))])
+def login(body: LoginIn, request: Request, response: Response, db: Database = Depends(get_db)):
+    user = A.find_by_identifier(db, body.identifier)
+    info = client_info(request)
+    if not user:
+        check_password(body.password, DUMMY_HASH)          # same time as a real check
+        raise HTTPException(401, WRONG)
+    sec = user["security"]
+    if sec.get("lockedUntil") and sec["lockedUntil"] > now():
+        raise HTTPException(429, "Too many wrong attempts. Try again in 15 minutes or reset your password.")
+    if not check_password(body.password, user["passwordHash"]):
+        fails = sec.get("failedLoginCount", 0) + 1
+        lock = now() + timedelta(minutes=settings.lock_minutes) if fails >= settings.max_failed_logins else None
+        db.users.update_one({"_id": user["_id"]}, {"$set": {"security.failedLoginCount": 0 if lock else fails, "security.lockedUntil": lock}})
+        audit(db, user, "auth.login_failed", "auth", "user", user["_id"], {"locked": bool(lock)}, info)
+        raise HTTPException(401, WRONG)
+    if user["status"] == "pending_verification":
+        raise HTTPException(403, "Please verify your account with the code we sent before logging in.")
+    if user["status"] != "active":
+        raise HTTPException(403, "This account is not active. Contact support.")
+    if user["role"] == "admin":
+        adm = db.administrators.find_one({"userId": user["_id"]})
+        if not adm or adm["status"] != "active":
+            raise HTTPException(403, "This admin account is turned off. Ask the Super Admin to turn it on.")
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"security.failedLoginCount": 0, "security.lockedUntil": None, "security.lastLoginAt": now()}})
+    audit(db, user, "auth.login", "auth", "user", user["_id"], None, info)
+    return A.issue_session(db, response, user, info["userAgent"], body.remember)
+
+
+@router.post("/refresh")
+def refresh(request: Request, response: Response, db: Database = Depends(get_db), ala_rt: str | None = Cookie(None)):
+    return A.rotate_session(db, response, request.cookies.get(settings.refresh_cookie) or ala_rt, client_info(request)["userAgent"])
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, response: Response, db: Database = Depends(get_db)):
+    A.revoke_refresh(db, request.cookies.get(settings.refresh_cookie))
+    A.clear_cookie(response)
+    response.status_code = 204
+    return response
+
+
+@router.post("/logout-all", status_code=204)
+def logout_all(response: Response, user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    A.revoke_all(db, user["_id"])
+    A.clear_cookie(response)
+    audit(db, user, "auth.logout_all", "auth", "user", user["_id"])
+    response.status_code = 204
+    return response
+
+
+@router.get("/me")
+def me(user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    return A.public_user(db, user)
+
+
+@router.post("/password/forgot", dependencies=[Depends(rate_limit("forgot", 10, 600))])
+def forgot(body: IdentIn, db: Database = Depends(get_db)):
+    """Same answer whether or not the account exists (no account enumeration)."""
+    user = A.find_by_identifier(db, body.identifier)
+    res = {"message": "If an account exists, a reset code has been sent.", "expiresInMinutes": settings.code_minutes}
+    if user and user["status"] in ("active", "pending_verification"):
+        sent = A.send_code(db, user, "reset_password")
+        if "devCode" in sent:
+            res["devCode"] = sent["devCode"]
+    return res
+
+
+@router.post("/password/verify-code", dependencies=[Depends(rate_limit("code", 20, 600))])
+def verify_reset_code(body: CodeIn, db: Database = Depends(get_db)):
+    user = A.find_by_identifier(db, body.identifier)
+    if not user:
+        raise HTTPException(400, "That code is not correct. Check the message and try again.")
+    A.check_code(db, user, "reset_password", body.code, consume=False)
+    return {"valid": True}
+
+
+@router.post("/password/reset", dependencies=[Depends(rate_limit("code", 20, 600))])
+def reset_password(body: ResetIn, request: Request, db: Database = Depends(get_db)):
+    user = A.find_by_identifier(db, body.identifier)
+    if not user:
+        raise HTTPException(400, "That code is not correct. Check the message and try again.")
+    A.check_code(db, user, "reset_password", body.code, consume=True)
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "security.passwordChangedAt": now(),
+                                                         "security.failedLoginCount": 0, "security.lockedUntil": None, "updatedAt": now()}})
+    A.revoke_all(db, user["_id"])
+    audit(db, user, "auth.password_reset", "auth", "user", user["_id"], None, client_info(request))
+    return {"reset": True}
+
+
+@router.post("/password/change")
+def change_password(body: ChangeIn, request: Request, response: Response, user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    if not check_password(body.currentPassword, user["passwordHash"]):
+        raise HTTPException(400, "Your current password is not correct.")
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "security.passwordChangedAt": now(), "updatedAt": now()}})
+    A.revoke_all(db, user["_id"])
+    audit(db, user, "auth.password_change", "auth", "user", user["_id"], None, client_info(request))
+    fresh = db.users.find_one({"_id": user["_id"]})
+    return A.issue_session(db, response, fresh, client_info(request)["userAgent"])

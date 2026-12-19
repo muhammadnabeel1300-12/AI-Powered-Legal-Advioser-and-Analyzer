@@ -4,6 +4,8 @@ import { Bell, CheckCheck, FolderOpen, MessageSquare, FileCheck2, Inbox, BadgeCh
 import { PageHeader, Badge, Btn, Empty, useToast, Tabs, Field } from '../../components/ui'
 import { useNotifs } from '../../components/notifs'
 import { BROADCASTS } from '../../data/mock'
+import { useApiMode } from '../../components/session'
+import { api } from '../../lib/api'
 
 const ICON = { 'Case updates': FolderOpen, 'Lawyer responses': MessageSquare, Documents: FileCheck2, Requests: Inbox, Verification: BadgeCheck, System: Settings2 }
 const CATS = {
@@ -58,14 +60,24 @@ export default function Notifications({ portal = 'user' }) {
 // Admin: compose an announcement for citizens and/or lawyers. Delivery needs the back end, so it is only queued here.
 function Announcements() {
   const [f, setF] = useState({ title: '', body: '', audience: 'All users', channel: 'In-app' })
-  const [err, setErr] = useState({}); const [rows, setRows] = useState(BROADCASTS)
+  const apiMode = useApiMode()
+  const [err, setErr] = useState({}); const [rows, setRows] = useState(apiMode ? [] : BROADCASTS)   // API mode: only announcements sent in this session
   const toast = useToast()
   const up = k => e => { setF({ ...f, [k]: e.target.value }); setErr({ ...err, [k]: undefined }) }
-  const send = () => {
+  const send = async () => {
     const e = {}
     if (f.title.trim().length < 5) e.title = 'Write a title of at least 5 characters.'
     if (f.body.trim().length < 15) e.body = 'Write a message of at least 15 characters.'
     setErr(e); if (Object.keys(e).length) return
+    if (apiMode) {   // delivered in-app to every active account in the audience
+      try {
+        const r = await api.post('/admin/announcements', { audience: { 'All users': 'all', Citizens: 'citizen', Lawyers: 'lawyer' }[f.audience] || 'all', title: f.title.trim(), body: f.body.trim() })
+        setRows(x => [{ id: `Sent to ${r.recipients}`, title: f.title.trim(), audience: f.audience, channel: 'In-app', date: 'Today', status: 'Sent' }, ...x])
+        setF({ title: '', body: '', audience: f.audience, channel: f.channel })
+        toast(`Announcement sent to ${r.recipients} account${r.recipients === 1 ? '' : 's'}.`)
+      } catch (er) { toast(er.message, 'error') }
+      return
+    }
     setRows(r => [{ id: 'BR-' + (15 + r.length - 3), title: f.title.trim(), audience: f.audience, channel: f.channel, date: 'Today', status: 'Queued' }, ...r])
     setF({ title: '', body: '', audience: f.audience, channel: f.channel })
     toast('Announcement queued. It will be delivered when the back end is connected.', 'info')
@@ -77,14 +89,15 @@ function Announcements() {
         <Field label="Title" error={err.title} required><input className="input" value={f.title} onChange={up('title')} maxLength={90} placeholder="e.g. Scheduled maintenance on Sunday" /></Field>
         <Field label="Message" error={err.body} required hint={`${f.body.length}/400`}><textarea className="textarea" value={f.body} onChange={up('body')} maxLength={400} placeholder="Keep it short and in plain language." /></Field>
         <div className="row">
-          <Field label="Audience"><select className="select" value={f.audience} onChange={up('audience')}>{['All users', 'Citizens', 'Lawyers', 'Pending lawyers'].map(o => <option key={o}>{o}</option>)}</select></Field>
-          <Field label="Channel"><select className="select" value={f.channel} onChange={up('channel')}>{['In-app', 'In-app + Email'].map(o => <option key={o}>{o}</option>)}</select></Field>
+          <Field label="Audience"><select className="select" value={f.audience} onChange={up('audience')}>{(apiMode ? ['All users', 'Citizens', 'Lawyers'] : ['All users', 'Citizens', 'Lawyers', 'Pending lawyers']).map(o => <option key={o}>{o}</option>)}</select></Field>
+          <Field label="Channel"><select className="select" value={f.channel} onChange={up('channel')}>{(apiMode ? ['In-app'] : ['In-app', 'In-app + Email']).map(o => <option key={o}>{o}</option>)}</select></Field>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" icon={Send} onClick={send}>Queue announcement</Btn></div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" icon={Send} onClick={send}>{apiMode ? 'Send announcement' : 'Queue announcement'}</Btn></div>
       </section>
       <section className="card" aria-label="Past announcements">
         <h3 style={{ marginBottom: 8 }}>Past announcements</h3>
-        {rows.map(r => <div className="list-row" key={r.id}><div className="grow"><b>{r.title}</b><span className="s">{r.id} · {r.audience} · {r.channel} · {r.date}</span></div><Badge tone={r.status === 'Sent' ? 'success' : 'warning'} dot>{r.status}</Badge></div>)}
+        {rows.length === 0 && <p className="muted" style={{ fontSize: 13 }}>No announcements sent yet.</p>}
+        {rows.map((r, i) => <div className="list-row" key={r.id + i}><div className="grow"><b>{r.title}</b><span className="s">{r.id} · {r.audience} · {r.channel} · {r.date}</span></div><Badge tone={r.status === 'Sent' ? 'success' : 'warning'} dot>{r.status}</Badge></div>)}
       </section>
     </div>
   )

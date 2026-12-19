@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, MessageCircle, Search, Users, FileText } from 'lucide-react'
 import { useLoading, PageSkeleton } from '../../components/ui'
 import { HeroScalesArt } from '../../components/Art'
+import { useSession } from '../../components/session'
 
 // citizen dashboard: welcome band and four big actions (reference picture)
 const TILES = [
@@ -13,12 +14,14 @@ const TILES = [
 
 export default function UserDashboard() {
   const loading = useLoading(300)
+  const { mode, user } = useSession()
+  const first = mode === 'api' ? (user?.fullName || '').trim().split(/\s+/).slice(-1)[0] : 'Ali'
   if (loading) return <PageSkeleton />
   return (
     <>
       <section className="ref-hero" aria-label="Welcome">
         <div>
-          <h1>Welcome Back, Ali!</h1>
+          <h1>Welcome Back{first ? `, ${first}` : ''}!</h1>
           <p>Get legal help easily in just a few clicks.</p>
           <Link to="/user/advisor" className="btn primary pill"><MessageCircle size={17} />Ask Legal Question <ArrowRight size={16} /></Link>
         </div>

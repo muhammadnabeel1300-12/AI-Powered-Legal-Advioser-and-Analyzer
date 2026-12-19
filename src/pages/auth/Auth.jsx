@@ -5,6 +5,13 @@ import { Mail, Lock, Eye, EyeOff, Phone, ArrowRight, ArrowLeft, Check, ShieldChe
 import { Logo, Btn, Modal, useToast } from '../../components/ui'
 import { loadAdmins, setAdminSession, logAdminSignIn, ADMIN_PASSWORD } from '../../components/admins'
 import { WelcomeArt, PillarsArt, MailLockArt, ShieldChatArt, LockCheckArt, SuccessArt, SkylineArt } from '../../components/Art'
+import { useSession, PORTAL_HOME } from '../../components/session'
+import { api } from '../../lib/api'
+
+// API field names -> this page's input names, so a server message appears under the right input
+const FIELD = { fullName: 'name', email: 'email', phone: 'phone', password: 'password', enrolmentNo: 'enrol', practiceAreas: 'areas', experienceYears: 'exp', newPassword: 'newpw', acceptTerms: 'terms' }
+const apiErrors = e => Object.fromEntries(Object.entries(e.fields || {}).map(([k, v]) => [FIELD[k] || k, v]))
+const BAR_API = { 'Khyber Pakhtunkhwa Bar Council': 'KP Bar Council' }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const PK_MOBILE = /^(\+92|0)3\d{2}[\s-]?\d{7}$/
@@ -32,8 +39,14 @@ function Brand({ children }) {
 }
 /* demo only: one click opens the Admin portal as Super Admin (for showing the project) */
 function AdminDemoBtn() {
-  const nav = useNavigate(); const toast = useToast()
-  const go = () => {
+  const nav = useNavigate(); const toast = useToast(); const { mode, login } = useSession()
+  if (mode !== 'demo') return null     // demo prototype only: the real API has no demo accounts and no password-less door
+  const go = async () => {
+    if (mode === 'api') {   // development database only: signs in with the seeded demo Super Admin
+      try { await login('admin@example.com', ADMIN_PASSWORD, false); toast('Demo: signed in as Super Admin'); nav('/admin/dashboard') }
+      catch (e) { toast(e.message) }
+      return
+    }
     const admin = loadAdmins().find(a => a.email.toLowerCase() === 'admin@example.com') || loadAdmins()[0]
     if (!admin) return toast('No admin account found.')
     setAdminSession(admin.id); logAdminSignIn(admin, 'Signed in (demo button)'); toast('Demo: signed in as Super Admin'); nav('/admin/dashboard')
@@ -133,18 +146,26 @@ export function Login() {
   useTitle('Login')
   const { role } = useParams()   // /login/lawyer etc. opens the demo list
   const [f, setF] = useState({ email: '', password: '' })
+  const [remember, setRemember] = useState(false)
   const [err, setErr] = useState({})
   const [formErr, setFormErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const nav = useNavigate(); const toast = useToast()
+  const nav = useNavigate(); const toast = useToast(); const session = useSession()
   const set = k => v => { setF(x => ({ ...x, [k]: v })); setErr(e => ({ ...e, [k]: undefined })); setFormErr('') }
   const fail = msg => { setBusy(false); setFormErr(msg) }
-  const submit = e => {
+  const submit = async e => {
     e.preventDefault()
     const er = {}; const ie = idError(f.email); if (ie) er.email = ie
     if (!f.password) er.password = 'Enter your password.'
     setErr(er); if (Object.keys(er).length) return focusFirst(er)
     setBusy(true)
+    if (session.mode === 'api') {   // real sign-in: the portal comes from the account's role
+      try {
+        const u = await session.login(f.email.trim(), f.password, remember)
+        toast(`Welcome back, ${u.fullName.replace(/^Adv\. /, '').split(' ')[0]}`); nav(PORTAL_HOME[u.portal])
+      } catch (ex) { fail(ex.message) }
+      return
+    }
     setTimeout(() => {
       const id = f.email.trim().toLowerCase(); const phone = PK_MOBILE.test(id) ? digits(id) : null
       const wrong = 'The email, phone number or password is not correct. Check them and try again.'
@@ -170,7 +191,7 @@ export function Login() {
           <IconInput icon={Mail} label="Email or Phone Number" name="email" autoComplete="username" value={f.email} onChange={set('email')} error={err.email} />
           <IconInput icon={Lock} label="Password" name="password" type="password" autoComplete="current-password" value={f.password} onChange={set('password')} error={err.password} />
           <div className="login-row">
-            <label className="check-row"><input type="checkbox" name="remember" /><span>Remember Me</span></label>
+            <label className="check-row"><input type="checkbox" name="remember" checked={remember} onChange={e => setRemember(e.target.checked)} /><span>Remember Me</span></label>
             <Link to="/forgot-password" className="link">Forgot Password?</Link>
           </div>
           <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Logging in…' : 'Login'}</Btn>
@@ -180,14 +201,14 @@ export function Login() {
         <button type="button" className="social" onClick={() => social('Microsoft')}><MicrosoftMark />Continue with Microsoft</button>
         <p className="auth-foot">Don’t have an account? <Link to="/register" className="link">Create Account</Link></p>
       </div>
-      <details className="demo-list" open={!!role}>
+      {session.mode === 'demo' && <details className="demo-list" open={!!role}>
         <summary>Try a demo account</summary>
         {DEMO_ACCOUNTS.map(d => (
           <div className="demo-row" key={d.email}>
             <span><b>{d.label}</b><small>{d.email} · {d.password}</small></span>
             <Btn size="sm" type="button" aria-label={`Fill in ${d.label}`} onClick={() => { setF({ email: d.email, password: d.password }); setErr({}); setFormErr('') }}>Fill in</Btn>
           </div>))}
-      </details>
+      </details>}
     </AuthPage>
   )
 }
@@ -220,18 +241,31 @@ function OtpInput({ onChange, invalid, describedBy }) {
   )
 }
 
-function VerifyCode({ to, onVerified, onChange }) {
+/* verify / resend: with the API, async functions that check the code on the server (devCode is shown only in development) */
+function VerifyCode({ to, onVerified, onChange, verify, resend, devCode }) {
   const [code, setCode] = useState('')
   const [round, setRound] = useState(0)   // a new code empties the boxes
   const [err, setErr] = useState('')
   const [left, setLeft] = useState(45)
+  const [busy, setBusy] = useState(false)
+  const [hint, setHint] = useState(devCode)
   const toast = useToast()
   useEffect(() => { if (left <= 0) return; const t = setTimeout(() => setLeft(left - 1), 1000); return () => clearTimeout(t) }, [left])
-  const submit = e => {
+  const submit = async e => {
     e.preventDefault()
     if (code.length < 6) { setErr('Enter all 6 digits of the code.'); return }
+    if (verify) {
+      setBusy(true)
+      try { await verify(code); onVerified(code) } catch (ex) { setErr(ex.message) } finally { setBusy(false) }
+      return
+    }
     if (code !== DEMO_CODE) { setErr('That code is not correct. Check the message and try again.'); return }
-    onVerified()
+    onVerified(code)
+  }
+  const again = async () => {
+    setLeft(45); setRound(r => r + 1)
+    if (resend) { try { const r = await resend(); if (r?.devCode) setHint(r.devCode) } catch (ex) { toast(ex.message); return } }
+    toast('A new code is on its way')
   }
   const shown = PK_MOBILE.test(to.trim()) ? asPhone(to) : to.trim()
   return (
@@ -241,10 +275,10 @@ function VerifyCode({ to, onVerified, onChange }) {
       <p className="sub">Enter the 6-digit code sent to<br /><b className="to">{shown}</b></p>
       <OtpInput key={round} onChange={v => { setCode(v); setErr('') }} invalid={!!err} describedBy={err ? 'otp-e' : 'otp-h'} />
       {err ? <span className="err" id="otp-e" role="alert" style={{ justifyContent: 'center' }}><AlertTriangle size={13} />{err}</span>
-        : <span className="hint" id="otp-h">Demo: the code is {DEMO_CODE}.</span>}
+        : <span className="hint" id="otp-h">{verify ? (hint ? <>Development: your code is {hint}. E-mail/SMS delivery is planned.</> : 'Check your messages for the code.') : <>Demo: the code is {DEMO_CODE}.</>}</span>}
       <p className="otp-resend">{left > 0 ? <>Resend Code in <span className="num">00:{String(left).padStart(2, '0')}</span></>
-        : <button type="button" className="link" onClick={() => { setLeft(45); setRound(r => r + 1); toast('A new code is on its way') }}>Resend Code</button>}</p>
-      <Btn variant="primary" size="lg" className="block" type="submit">Verify</Btn>
+        : <button type="button" className="link" onClick={again}>Resend Code</button>}</p>
+      <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Checking…' : 'Verify'}</Btn>
       {onChange && <button type="button" className="link auth-sub-link" onClick={onChange}>Change Email / Phone</button>}
     </form>
   )
@@ -277,8 +311,10 @@ function CitizenSignUp() {
   const [step, setStep] = useState(1)
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '', confirm: '', terms: false })
   const [err, setErr] = useState({})
+  const [busy, setBusy] = useState(false)
+  const { mode } = useSession()
   const set = k => v => { setF(x => ({ ...x, [k]: v })); setErr(e => ({ ...e, [k]: undefined })) }
-  const submit = e => {
+  const submit = async e => {
     e.preventDefault()
     const er = {}
     if (f.name.trim().length < 3) er.name = 'Enter your full name (at least 3 letters).'
@@ -288,6 +324,12 @@ function CitizenSignUp() {
     if (!f.confirm || f.confirm !== f.password) er.confirm = 'Both passwords must match.'
     if (!f.terms) er.terms = 'Please accept the Terms and Privacy Policy.'
     setErr(er); if (Object.keys(er).length) return focusFirst(er)
+    if (mode === 'api') {
+      setBusy(true)
+      try { await api.post('/auth/register/citizen', { fullName: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), password: f.password, acceptTerms: f.terms }) }
+      catch (ex) { const fe = apiErrors(ex); setErr(Object.keys(fe).length ? fe : { email: ex.message }); setBusy(false); return focusFirst(Object.keys(fe).length ? fe : { email: 1 }) }
+      setBusy(false)
+    }
     setStep(2)
   }
   return (
@@ -303,7 +345,7 @@ function CitizenSignUp() {
         <IconInput icon={Lock} label="Password" name="password" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} error={err.password} />
         <IconInput icon={Lock} label="Confirm Password" name="confirm" type="password" autoComplete="new-password" value={f.confirm} onChange={set('confirm')} error={err.confirm} />
         <Terms checked={f.terms} onChange={set('terms')} error={err.terms} />
-        <Btn variant="primary" size="lg" className="block" type="submit">Create My Account</Btn>
+        <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Creating your account…' : 'Create My Account'}</Btn>
         <p className="auth-foot">Already have an account? <Link to="/login" className="link">Login</Link></p>
         <p className="auth-foot small">Are you a lawyer? <Link to="/register/lawyer" className="link">Register as a lawyer</Link></p>
       </form>}
@@ -322,10 +364,38 @@ const sizeOf = b => b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max
 function LawyerSignUp() {
   const [step, setStep] = useState(1)   // 1-4 form steps, 5 code, 6 done
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '', confirm: '', photo: null, bar: BARS[0], enrol: '', areas: [], exp: '', city: CITIES[0], terms: false })
-  const [docs, setDocs] = useState({})   // key → { name, size, pct }
+  const [docs, setDocs] = useState({})   // key → { name, size, pct, file }
   const [err, setErr] = useState({})
-  const nav = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [devCode, setDevCode] = useState(null)
+  const nav = useNavigate(); const toast = useToast(); const session = useSession()
   const set = k => v => { setF(x => ({ ...x, [k]: v })); setErr(e => ({ ...e, [k]: undefined })) }
+  const STEP_OF = { name: 1, email: 1, phone: 1, password: 1, enrol: 2, areas: 2, exp: 2, terms: 4 }
+  // API: create the account (pending code), then after the code: sign in once, upload the licence files for the admin, sign out
+  const register = async () => {
+    setBusy(true)
+    try {
+      const r = await api.post('/auth/register/lawyer', {
+        fullName: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), password: f.password, acceptTerms: f.terms,
+        barCouncil: BAR_API[f.bar] || f.bar, enrolmentNo: f.enrol.trim(), experienceYears: +f.exp, city: f.city,
+        practiceAreas: f.areas.map(a => a.startsWith('Property') ? 'property' : 'family') })
+      setDevCode(r.verification?.devCode || null); setStep(5)
+    } catch (ex) {
+      const fe = apiErrors(ex); const first = Object.keys(fe)[0]
+      if (first) { setErr(fe); setStep(STEP_OF[first] || 1) } else toast(ex.message)
+    } finally { setBusy(false) }
+  }
+  const afterCode = async () => {
+    try {
+      await session.login(f.email.trim(), f.password, false)
+      const kinds = { licence: 'bar_licence', cnic: 'cnic_front', degree: 'degree' }
+      const uploaded = []
+      for (const [k, d] of Object.entries(docs)) if (d.file) uploaded.push({ kind: kinds[k] || 'other', documentId: (await api.upload('/documents', d.file, { purpose: 'verification' })).id })
+      if (uploaded.length) await api.post('/lawyers/me/verification', { documents: uploaded })
+      await session.logout()
+    } catch (ex) { toast(`Your account is verified, but the documents could not be sent: ${ex.message} You can upload them after you log in.`) }
+    setStep(6)
+  }
   const check = () => {
     const e = {}
     if (step === 1) {
@@ -348,6 +418,7 @@ function LawyerSignUp() {
     ev.preventDefault()
     const e = check(); setErr(e)
     if (Object.keys(e).length) return focusFirst(e)
+    if (step === 4 && session.mode === 'api') return register()
     setStep(step + 1)
   }
   const pick = (k, file) => {
@@ -355,7 +426,7 @@ function LawyerSignUp() {
     if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) { setErr(e => ({ ...e, [k]: 'Use a PDF, JPG or PNG file.' })); return }
     if (file.size > MAX_MB * 1048576) { setErr(e => ({ ...e, [k]: `The file is larger than ${MAX_MB} MB. Choose a smaller file.` })); return }
     setErr(e => ({ ...e, [k]: undefined }))
-    setDocs(d => ({ ...d, [k]: { name: file.name, size: file.size, pct: 10 } }))
+    setDocs(d => ({ ...d, [k]: { name: file.name, size: file.size, pct: 10, file } }))
     let p = 10; const t = setInterval(() => { p = Math.min(100, p + 30); setDocs(d => d[k] ? { ...d, [k]: { ...d[k], pct: p } } : d); if (p >= 100) clearInterval(t) }, 180)
   }
   const pickPhoto = file => { if (file && /\.(jpe?g|png)$/i.test(file.name)) set('photo')(URL.createObjectURL(file)) }
@@ -425,11 +496,14 @@ function LawyerSignUp() {
 
         <div className="auth-actions">
           <Btn type="button" size="lg" className="pill" onClick={back}>Back</Btn>
-          <Btn variant="primary" size="lg" className="pill" type="submit">{step === 4 ? 'Submit Application' : <>Next Step <ArrowRight size={16} /></>}</Btn>
+          <Btn variant="primary" size="lg" className="pill" type="submit" disabled={busy} aria-busy={busy}>{step === 4 ? (busy ? 'Submitting…' : 'Submit Application') : <>Next Step <ArrowRight size={16} /></>}</Btn>
         </div>
         {step === 1 && <p className="auth-foot">Already have an account? <Link to="/login" className="link">Login</Link></p>}
       </form>}
-      {step === 5 && <VerifyCode to={f.phone} onVerified={() => setStep(6)} onChange={() => setStep(1)} />}
+      {step === 5 && (session.mode === 'api'
+        ? <VerifyCode to={f.phone} devCode={devCode} verify={code => api.post('/auth/verify', { identifier: f.email.trim(), code })}
+            resend={() => api.post('/auth/verify/resend', { identifier: f.email.trim() })} onVerified={afterCode} />
+        : <VerifyCode to={f.phone} onVerified={() => setStep(6)} onChange={() => setStep(1)} />)}
       {step === 6 && <Done title="Application Submitted!" text="Your mobile number is verified. An administrator will check your licence. You can login now; your profile goes public after approval." />}
     </AuthPage>
   )
@@ -447,13 +521,26 @@ export function Forgot() {
   const [stage, setStage] = useState('id')
   const [id, setId] = useState(''); const [err, setErr] = useState({})
   const [pw, setPw] = useState({ a: '', b: '' })
+  const [code, setCode] = useState(''); const [devCode, setDevCode] = useState(null); const [busy, setBusy] = useState(false)
+  const { mode } = useSession(); const live = mode === 'api'
   const ref = useRef()
-  const send = e => { e.preventDefault(); const ie = idError(id); if (ie) { setErr({ id: ie }); ref.current?.focus(); return } setErr({}); setStage('code') }
-  const reset = e => {
+  const ask = () => api.post('/auth/password/forgot', { identifier: id.trim() })
+  const send = async e => {
+    e.preventDefault(); const ie = idError(id); if (ie) { setErr({ id: ie }); ref.current?.focus(); return } setErr({})
+    if (live) { setBusy(true); try { setDevCode((await ask()).devCode || null) } catch (ex) { setBusy(false); setErr({ id: ex.message }); return } setBusy(false) }
+    setStage('code')
+  }
+  const reset = async e => {
     e.preventDefault()
     const er = {}; const pe = pwError(pw.a); if (pe) er.newpw = pe
     if (!pw.b || pw.b !== pw.a) er.confirmpw = 'Both passwords must match.'
     setErr(er); if (Object.keys(er).length) return focusFirst(er)
+    if (live) {
+      setBusy(true)
+      try { await api.post('/auth/password/reset', { identifier: id.trim(), code, newPassword: pw.a }) }
+      catch (ex) { setBusy(false); const fe = apiErrors(ex); setErr(Object.keys(fe).length ? fe : { newpw: ex.message }); return }
+      setBusy(false)
+    }
     setStage('done')
   }
   return (
@@ -464,17 +551,20 @@ export function Forgot() {
         <h1 className="auth-title">Forgot Password?</h1>
         <p className="sub">Enter your email or mobile number and we’ll send you a reset link.</p>
         <IconInput icon={Mail} label="Email or Phone Number" name="email" autoComplete="username" value={id} onChange={v => { setId(v); setErr({}) }} error={err.id} inputRef={ref} />
-        <Btn variant="primary" size="lg" className="block" type="submit">Send Reset Link</Btn>
+        <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Sending…' : 'Send Reset Link'}</Btn>
         <Link to="/login" className="link auth-sub-link"><ArrowLeft size={15} />Back to Login</Link>
       </form>}
-      {stage === 'code' && <VerifyCode to={id} onVerified={() => setStage('reset')} onChange={() => setStage('id')} />}
+      {stage === 'code' && (live
+        ? <VerifyCode to={id} devCode={devCode} verify={c => api.post('/auth/password/verify-code', { identifier: id.trim(), code: c })} resend={ask}
+            onVerified={c => { setCode(c); setStage('reset') }} onChange={() => setStage('id')} />
+        : <VerifyCode to={id} onVerified={() => setStage('reset')} onChange={() => setStage('id')} />)}
       {stage === 'reset' && <form onSubmit={reset} noValidate className="auth-center">
         <div className="auth-ill"><LockCheckArt /></div>
         <h1 className="auth-title">Set New Password</h1>
         <p className="sub">Create a strong password</p>
         <IconInput icon={Lock} label="New Password" name="newpw" type="password" autoComplete="new-password" value={pw.a} onChange={v => { setPw({ ...pw, a: v }); setErr({}) }} error={err.newpw} />
         <IconInput icon={Lock} label="Confirm Password" name="confirmpw" type="password" autoComplete="new-password" value={pw.b} onChange={v => { setPw({ ...pw, b: v }); setErr({}) }} error={err.confirmpw} />
-        <Btn variant="primary" size="lg" className="block" type="submit">Reset Password</Btn>
+        <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Reset Password'}</Btn>
         <button type="button" className="link auth-sub-link" onClick={() => setStage('code')}><ArrowLeft size={15} />Back</button>
       </form>}
       {stage === 'done' && <><Done title="Password Reset Successful!" text={<>Your password has been reset successfully.<br />You can now login to your account.</>} /><div className="skyline"><SkylineArt /></div></>}

@@ -1,15 +1,34 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { Eye, BadgeCheck, XCircle, Ban, Trash2, FileText, GraduationCap, Briefcase, ArrowLeft, FilePlus, Clock, CheckCircle2, AlertTriangle , Pencil } from 'lucide-react'
-import { PageHeader, Btn, Avatar, Status, useTable, SearchBox, Th, Pager, RowAction, Confirm, Tabs, useToast, Modal, Field, Badge } from '../../components/ui'
+import { PageHeader, Btn, Avatar, Status, useTable, SearchBox, Th, Pager, RowAction, Confirm, Tabs, useToast, Modal, Field, Badge, PageSkeleton, Empty } from '../../components/ui'
 import { LAWYERS } from '../../data/mock'
 import { useAdmin, NO_PERM, LimitedNote } from '../../components/admins'
+import { useApiMode } from '../../components/session'
+import { toCard } from '../../components/directory'
+import { api, day, sizeLabel } from '../../lib/api'
+
+// admin list row from the API (all statuses) in the card shape used below
+const adminCard = l => ({ ...toCard(l), date: day(l.createdAt), userId: l.userId, email: l.email })
 
 export function AdminLawyers() {
-  const [rows, setRows] = useState(LAWYERS)
+  const apiMode = useApiMode()
+  const [rows, setRows] = useState(apiMode ? [] : LAWYERS)
+  const [loading, setLoading] = useState(apiMode)
   const [tab, setTab] = useState('All')
   const [confirm, setConfirm] = useState(null)
   const nav = useNavigate(); const toast = useToast(); const { can, audit, decide } = useAdmin()
+  useEffect(() => { if (apiMode) api.get('/admin/lawyers?limit=100').then(r => setRows(r.items.map(adminCard))).catch(e => toast(e.message, 'error')).finally(() => setLoading(false)) }, [apiMode])
+  // with the API the change is saved first; the list changes only if the server accepted it
+  const decideRow = async (l, decision, status, msg) => {
+    if (apiMode) { try { await decide(l, decision) } catch (e) { toast(e.message, 'error'); return } }
+    else decide(l, decision)
+    setRows(r => r.map(x => x.id === l.id ? { ...x, status } : x)); toast(msg)
+  }
+  const del = async l => {
+    if (apiMode) { try { await api.del(`/admin/lawyers/${l.id}`) } catch (e) { toast(e.message, 'error'); return } }
+    setRows(r => r.filter(x => x.id !== l.id)); toast('Lawyer deleted', 'error'); audit('Deleted lawyer', l.id)
+  }
   const map = { All: null, 'Pending Verification': 'Pending Verification', Verified: 'Verified', Rejected: 'Rejected', Suspended: 'Suspended' }
   const count = k => k === 'All' ? rows.length : rows.filter(r => r.status === k).length
   const filtered = rows.filter(r => !map[tab] || r.status === map[tab])
@@ -22,7 +41,7 @@ export function AdminLawyers() {
       <LimitedNote mod="lawyers" />
       <div className="tbl-wrap">
         <div className="tbl-bar"><SearchBox value={t.q} onChange={t.setQ} placeholder="Search lawyers or ID" /></div>
-        <div className="tbl-scroll"><table>
+        {loading ? <PageSkeleton /> : <div className="tbl-scroll"><table>
           <thead><tr><Th t={t} k="id">Lawyer ID</Th><Th>Lawyer</Th><Th t={t} k="spec">Specialization</Th><Th t={t} k="exp">Experience</Th><Th>Bar Council</Th><Th t={t} k="status">Verification</Th><Th t={t} k="date">Registered</Th><Th>Actions</Th></tr></thead>
           <tbody>{t.view.map(l => (
             <tr key={l.id}>
@@ -31,23 +50,31 @@ export function AdminLawyers() {
               <td>{l.spec}</td><td className="num">{l.exp} yrs</td><td className="muted">{l.bar}</td><td><Status s={l.status} /></td><td className="num">{l.date}</td>
               <td><div className="row-actions">
                 <RowAction icon={Eye} label="Review" onClick={() => nav(`/admin/lawyers/${l.id}`)} />
-                {l.status === 'Pending Verification' && <RowAction icon={BadgeCheck} label="Approve" tone="ok" onClick={() => { setRows(r => r.map(x => x.id === l.id ? { ...x, status: 'Verified' } : x)); toast(`${l.name} approved and published`); audit('Approved lawyer', `${l.id} · ${l.name}`); decide(l, 'Approved') }} disabled={!can('lawyers', 'verify')} reason={NO_PERM} />}
+                {l.status === 'Pending Verification' && <RowAction icon={BadgeCheck} label="Approve" tone="ok" onClick={() => { audit('Approved lawyer', `${l.id} · ${l.name}`); decideRow(l, 'Approved', 'Verified', `${l.name} approved and published`) }} disabled={!can('lawyers', 'verify')} reason={NO_PERM} />}
                 {l.status !== 'Suspended' && <RowAction icon={Ban} label="Suspend" onClick={() => setConfirm({ l, a: 'suspend' })} disabled={!can('lawyers', 'suspend')} reason={NO_PERM} />}
                 <RowAction icon={Trash2} label="Delete" tone="danger" onClick={() => setConfirm({ l, a: 'delete' })} disabled={!can('lawyers', 'delete')} reason={NO_PERM} /></div></td>
             </tr>))}</tbody>
-        </table></div>
+        </table></div>}
         <Pager t={t} />
       </div>
       <Confirm open={!!confirm} onClose={() => setConfirm(null)} danger title={confirm?.a === 'delete' ? 'Delete lawyer account?' : 'Suspend lawyer?'} confirmLabel={confirm?.a === 'delete' ? 'Delete' : 'Suspend'}
         body={confirm?.a === 'delete' ? 'The profile is removed from the directory. Active consultations will be closed and clients notified.' : 'The profile is hidden from the directory and new requests are paused. Existing cases are unaffected.'}
-        onConfirm={() => { if (confirm.a === 'delete') { setRows(r => r.filter(x => x.id !== confirm.l.id)); toast('Lawyer deleted', 'error'); audit('Deleted lawyer', confirm.l.id) } else { setRows(r => r.map(x => x.id === confirm.l.id ? { ...x, status: 'Suspended' } : x)); toast('Lawyer suspended'); audit('Suspended lawyer', confirm.l.id); decide(confirm.l, 'Suspended') } }} />
+        onConfirm={() => { if (confirm.a === 'delete') del(confirm.l); else { audit('Suspended lawyer', confirm.l.id); decideRow(confirm.l, 'Suspended', 'Suspended', 'Lawyer suspended') } }} />
     </>
   )
 }
 
 export function LawyerVerification() {
+  const apiMode = useApiMode()
   const { id } = useParams()
-  const l = LAWYERS.find(x => x.id === id) || LAWYERS[2]
+  const [live, setLive] = useState(null); const [loadErr, setLoadErr] = useState('')
+  useEffect(() => { if (apiMode) api.get(`/admin/lawyers/${id}`).then(r => setLive(r)).catch(e => setLoadErr(e.message)) }, [apiMode, id])
+  if (apiMode && !live) return loadErr ? <div className="card"><Empty kind="people" title="Lawyer not found" text={loadErr} action={<Link to="/admin/lawyers" className="btn primary">All lawyers</Link>} /></div> : <PageSkeleton />
+  return <Verification key={live?.id || id} l={live ? { ...adminCard({ ...live, fullName: live.account?.fullName }), live } : LAWYERS.find(x => x.id === id) || LAWYERS[2]} />
+}
+
+function Verification({ l }) {
+  const live = l.live
   const [status, setStatus] = useState(l.status)
   const [modal, setModal] = useState(null)
   const [reason, setReason] = useState('')
@@ -55,8 +82,17 @@ export function LawyerVerification() {
   const [events, setEvents] = useState([['Application submitted', l.date, true], ['Documents uploaded (3 files)', l.date, true], ['Under admin review', 'Now', status === 'Pending Verification']])
   const toast = useToast(); const { can, audit, decide } = useAdmin(); const gate = (m, a) => can(m, a) ? {} : { disabled: true, title: NO_PERM, 'aria-label': undefined }
   const DECISION = { 'Lawyer approved': 'Approved', 'Application rejected': 'Rejected', 'Additional documents requested': 'Documents requested', 'Lawyer suspended': 'Suspended' }
-  const act = (s, msg) => { setStatus(s); setEvents(e => [...e.filter(x => x[0] !== msg), [msg, 'Just now', true]]); toast(msg); audit(msg, `${l.id} · ${l.name}${reason.trim() ? ` · ${reason.trim()}` : ''}`); if (DECISION[msg]) decide(l, DECISION[msg], reason) }
-  const docs = [['Licence copy', 'PDF · 1.4 MB', 'ok'], ['Law degree certificate', 'PDF · 2.1 MB', 'ok'], ['CNIC copy', 'JPG · 0.9 MB', 'warn']]
+  const act = async (s, msg) => {
+    if (live && DECISION[msg]) { try { await decide(l, DECISION[msg], reason) } catch (e) { toast(e.message, 'error'); return } }
+    else if (live) { toast(msg); return }
+    setStatus(s); setEvents(e => [...e.filter(x => x[0] !== msg), [msg, 'Just now', true]]); toast(msg); audit(msg, `${l.id} · ${l.name}${reason.trim() ? ` · ${reason.trim()}` : ''}`); if (DECISION[msg] && !live) decide(l, DECISION[msg], reason) }
+  const KIND = { bar_licence: 'Bar council licence', cnic_front: 'CNIC copy', cnic_back: 'CNIC (back)', degree: 'Law degree certificate', photo: 'Photo', other: 'Other document' }
+  const docs = live ? (live.verifications || []).flatMap(v => v.documents).filter(d => d.file).map(d => [KIND[d.kind] || d.kind, `${d.file.mimeType.split('/')[1].toUpperCase()} · ${sizeLabel(d.file.sizeBytes)}`, 'ok', d.documentId])
+    : [['Licence copy', 'PDF · 1.4 MB', 'ok'], ['Law degree certificate', 'PDF · 2.1 MB', 'ok'], ['CNIC copy', 'JPG · 0.9 MB', 'warn']]
+  const openDoc = async (n, docId) => {
+    if (!docId) return toast(`Opening ${n} (demo)`)
+    try { const blob = await api.blob(`/documents/${docId}/download`); window.open(URL.createObjectURL(blob), '_blank', 'noopener') } catch (e) { toast(e.message, 'error') }
+  }
   return (
     <>
       <Link to="/admin/lawyers" className="muted" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 700, fontSize: 13, marginBottom: 14 }}><ArrowLeft size={14} />All lawyers</Link>
@@ -84,7 +120,7 @@ export function LawyerVerification() {
             <dl className="kv"><dt>Issuing council</dt><dd>{l.bar}</dd><dt>Enrolment no.</dt><dd className="num">{l.enrol}</dd><dt>Court level</dt><dd>High Court (sample)</dd></dl>
             <div className="callout warn" style={{ marginTop: 14 }}><AlertTriangle size={17} color="var(--warning)" /><span>Sample data only. Real verification must be checked against official bar records.</span></div></div>
           <div className="card"><h3 style={{ marginBottom: 12 }}>Uploaded credentials</h3>
-            {docs.map(([n, m, s]) => <div className="list-row" key={n}><span className="ico"><FileText size={16} /></span><div className="grow"><b>{n}</b><span className="s">{m}</span></div>{s === 'ok' ? <Badge tone="success" icon={CheckCircle2}>Legible</Badge> : <Badge tone="warning" icon={AlertTriangle}>Low quality</Badge>}<Btn size="sm" onClick={() => toast(`Opening ${n} (demo)`)}>Open</Btn></div>)}</div>
+            {docs.length === 0 && <p className="muted" style={{ fontSize: 13 }}>No documents uploaded yet.</p>}{docs.map(([n, m, s, docId]) => <div className="list-row" key={n + (docId || '')}><span className="ico"><FileText size={16} /></span><div className="grow"><b>{n}</b><span className="s">{m}</span></div>{s === 'ok' ? <Badge tone="success" icon={CheckCircle2}>Legible</Badge> : <Badge tone="warning" icon={AlertTriangle}>Low quality</Badge>}<Btn size="sm" onClick={() => openDoc(n, docId)}>Open</Btn></div>)}</div>
         </div>
         <div className="card" style={{ alignSelf: 'start' }}><h3 style={{ marginBottom: 14 }}>Verification timeline</h3>
           <div className="tl-list">{events.map(([a, d, done], i) => <div key={a} className={`tl-item ${done ? 'done' : ''} ${i === events.length - 1 ? 'now' : ''}`}><div className="pt">{done && <CheckCircle2 size={10} />}</div><b>{a}</b><span>{d}</span></div>)}</div>
@@ -103,7 +139,7 @@ export function LawyerVerification() {
         <Field label={modal === 'reject' ? 'Reason' : 'Message'}><textarea className="textarea" value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Licence image is unreadable. Please upload a clearer scan." /></Field>
         <div className="m-actions"><Btn onClick={() => setModal(null)}>Cancel</Btn><Btn variant="primary" disabled={!reason.trim()} onClick={() => { modal === 'reject' ? act('Rejected', 'Application rejected') : act(status, 'Additional documents requested'); setReason(''); setModal(null) }}>{modal === 'reject' ? 'Reject' : 'Send request'}</Btn></div>
       </Modal>
-      <Confirm open={modal === 'delete'} onClose={() => setModal(null)} danger title="Delete this lawyer?" body="This permanently removes the profile and credentials. This cannot be undone." confirmLabel="Delete" onConfirm={() => toast('Lawyer deleted', 'error')} />
+      <Confirm open={modal === 'delete'} onClose={() => setModal(null)} danger title="Delete this lawyer?" body="This permanently removes the profile and credentials. This cannot be undone." confirmLabel="Delete" onConfirm={async () => { if (live) { try { await api.del(`/admin/lawyers/${l.id}`) } catch (e) { toast(e.message, 'error'); return } } toast('Lawyer deleted', 'error') }} />
     </>
   )
 }

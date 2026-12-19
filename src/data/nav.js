@@ -19,6 +19,8 @@ export const NAV = {
       { to: 'settings', label: 'Profile', icon: UserRound },
       { to: 'messages', label: 'Messages', icon: MessageSquare, side: false },
       { to: 'notifications', label: 'Notifications', icon: Bell, side: false },
+      { to: 'appointments', label: 'My Appointments', icon: CalendarDays, side: false },
+      { to: 'payments', label: 'Payment History', icon: Wallet, side: false },
     ] },
   ],
   lawyer: [
@@ -67,4 +69,4 @@ export const CRUMBS = {
   'knowledge-base': 'Legal Knowledge Base', reports: 'Reports', 'audit-log': 'Audit Log', requests: 'Consultation Requests', clients: 'Clients',
   calendar: 'Calendar', profile: 'My Profile', documents: 'Documents', admins: 'Admin Management', appointments: 'Appointments', activity: 'Admin Activity Log', 'lawyer-decisions': 'Lawyer Approvals', earnings: 'Earnings', reviews: 'Reviews',
 }
-export const CRUMBS_USER = { cases: 'Track Case', lawyers: 'Find Lawyer', settings: 'Profile', advisor: 'AI Chat', documents: 'My Documents' }
+export const CRUMBS_USER = { cases: 'Track Case', lawyers: 'Find Lawyer', settings: 'Profile', advisor: 'AI Chat', documents: 'My Documents', appointments: 'My Appointments', payments: 'Payment History' }

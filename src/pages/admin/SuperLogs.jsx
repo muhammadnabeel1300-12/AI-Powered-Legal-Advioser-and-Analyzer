@@ -33,13 +33,13 @@ function AdminCell({ name, id, role }) {
 
 /* ---------- 1. Admin Activity Log: which admin did what, and when ---------- */
 export function AdminActivity() {
-  const { log, admins } = useAdmin()
+  const { log, admins, live } = useAdmin()
   const toast = useToast()
   const [admin, setAdmin] = useState('All')
   const [cat, setCat] = useState('All')
   const byName = n => admins.find(a => a.name === n)
   // live entries carry [name, action, target, time, id, role]; older sample entries only the first four
-  const all = [...log, ...AUDIT].map((a, i) => {
+  const all = [...log, ...(live ? [] : AUDIT)].map((a, i) => {
     const ad = byName(a[0])
     return { key: i, admin: a[0], action: a[1], target: a[2], time: a[3], adminId: a[4] || ad?.id || '', role: a[5] || ad?.role || '', cat: categoryOf(a[1]) }
   })

@@ -13,7 +13,8 @@ const access = a => {
 
 // Super Admin only (the route is guarded in Shell): add admins, set what each one can do, activate or remove them
 export default function AdminManagement() {
-  const { admins, me, save, remove, audit, nextId } = useAdmin()
+  const { admins, me, save, remove, audit, nextId, live } = useAdmin()
+  const [busy, setBusy] = useState(false)
   const toast = useToast()
   const [form, setForm] = useState(null)        // admin being added or edited
   const [err, setErr] = useState({})
@@ -30,9 +31,10 @@ export default function AdminManagement() {
     if (mod === 'settings') list = list.filter(x => x !== 'view')
     return { ...f, perms: { ...f.perms, [mod]: list } }
   })
-  const submit = e => {
+  const submit = async e => {
     e.preventDefault()
     const er = {}
+    if (live && !form.id) { const pw = form.password || ''; if (pw.length < 8 || !/[a-z]/.test(pw) || !/[A-Z]/.test(pw) || !/\d/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) er.password = 'Use 8+ characters with upper and lower case letters, a number and a symbol.' }
     if (form.name.trim().length < 3) er.name = 'Enter the full name (at least 3 letters).'
     if (!EMAIL.test(form.email.trim())) er.email = 'Enter an email in the format name@example.com.'
     else if (admins.some(a => a.id !== form.id && a.email.toLowerCase() === form.email.trim().toLowerCase())) er.email = 'An admin with this email already exists.'
@@ -43,11 +45,16 @@ export default function AdminManagement() {
     const a = { ...form, name: form.name.trim(), email: form.email.trim(), perms: form.role === 'Super Admin' ? {} : form.perms,
       id: form.id || nextId(), status: form.status || 'Active', added: form.added || new Date().toISOString().slice(0, 10) }
     const was = admins.find(x => x.id === a.id)
+    if (live) {   // saved on the server, which also writes the audit entry
+      setBusy(true)
+      try { await save(a) } catch (ex) { setBusy(false); setErr(ex.fields?.email ? { email: ex.fields.email } : ex.fields?.password ? { password: ex.fields.password } : { perms: ex.message }); return }
+      setBusy(false); toast(isNew ? `${a.name} added. Share the temporary password with them privately.` : `Changes for ${a.name} saved`); setForm(null); return
+    }
     save(a); audit(isNew ? 'Added admin' : was && was.status !== a.status ? (a.status === 'Active' ? 'Activated admin' : 'Deactivated admin') : 'Changed admin permissions', `${a.id} · ${a.name} (${a.role})`)
     toast(isNew ? `${a.name} added. They can sign in with the demo password Admin@123.` : `Changes for ${a.name} saved`)
     setForm(null)
   }
-  const setStatus = (a, status) => { save({ ...a, status }); audit(status === 'Active' ? 'Activated admin' : 'Deactivated admin', `${a.id} · ${a.name}`); toast(`${a.name} ${status === 'Active' ? 'activated' : 'deactivated'}`) }
+  const setStatus = async (a, status) => { try { await save({ ...a, status }) } catch (ex) { toast(ex.message, 'error'); return } audit(status === 'Active' ? 'Activated admin' : 'Deactivated admin', `${a.id} · ${a.name}`); toast(`${a.name} ${status === 'Active' ? 'activated' : 'deactivated'}`) }
 
   return (
     <>
@@ -81,9 +88,10 @@ export default function AdminManagement() {
           </div>
           <div className="field"><span className="lbl-like">Role</span>
             <div className="role-pick" role="radiogroup" aria-label="Role">
-              {['Permissioned Admin', 'Super Admin'].map(r => <button key={r} type="button" role="radio" aria-checked={form.role === r} className={form.role === r ? 'on' : ''} onClick={() => setForm({ ...form, role: r })}>{r}</button>)}
+              {['Permissioned Admin', 'Super Admin'].map(r => { const off = live && r === 'Super Admin' && form.role !== r; return <button key={r} type="button" role="radio" aria-checked={form.role === r} className={form.role === r ? 'on' : ''} disabled={off} title={off ? 'A Super Admin can only be created on the server, not from the web' : undefined} onClick={() => setForm({ ...form, role: r })}>{r}</button> })}
             </div>
           </div>
+          {live && !form.id && <Field label="Temporary password" error={err.password} required hint="They sign in with this and should change it. Share it privately, never by group chat."><input className="input" name="password" type="password" value={form.password || ''} onChange={e => setForm({ ...form, password: e.target.value })} autoComplete="new-password" /></Field>}
           {form.id && <div className="field"><span className="lbl-like">Status</span>
             <div className="role-pick" role="radiogroup" aria-label="Status">
               {['Active', 'Inactive'].map(st => { const lock = st === 'Inactive' && protectedReason(form); return <button key={st} type="button" role="radio" aria-checked={(form.status || 'Active') === st} className={(form.status || 'Active') === st ? 'on' : ''} disabled={!!lock} title={lock || undefined} onClick={() => setForm({ ...form, status: st })}>{st}</button> })}
@@ -100,7 +108,7 @@ export default function AdminManagement() {
                   </div>))}
                 {err.perms && <span className="err" role="alert">{err.perms}</span>}
               </fieldset>}
-          <div className="m-actions"><Btn type="button" onClick={() => setForm(null)}>Cancel</Btn><Btn variant="primary" type="submit">{form.id ? 'Save changes' : 'Add admin'}</Btn></div>
+          <div className="m-actions"><Btn type="button" onClick={() => setForm(null)}>Cancel</Btn><Btn variant="primary" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : form.id ? 'Save changes' : 'Add admin'}</Btn></div>
         </form>}
       </Modal>
 
@@ -108,7 +116,7 @@ export default function AdminManagement() {
         title={confirm?.act === 'delete' ? `Remove ${confirm?.a.name}?` : `Deactivate ${confirm?.a.name}?`}
         body={confirm?.act === 'delete' ? 'They will lose access straight away and the account is removed from this list. Their past actions stay in the Audit Log.' : 'They will not be able to sign in until you activate the account again.'}
         confirmLabel={confirm?.act === 'delete' ? 'Remove admin' : 'Deactivate'}
-        onConfirm={() => { const a = confirm.a; if (confirm.act === 'delete') { remove(a.id); audit('Removed admin', `${a.id} · ${a.name}`); toast(`${a.name} removed`, 'error') } else setStatus(a, 'Inactive') }} />
+        onConfirm={async () => { const a = confirm.a; if (confirm.act === 'delete') { try { await remove(a.id) } catch (ex) { toast(ex.message, 'error'); return } audit('Removed admin', `${a.id} · ${a.name}`); toast(live ? `${a.name} can no longer sign in (account turned off and kept for the audit log)` : `${a.name} removed`, 'error') } else setStatus(a, 'Inactive') }} />
     </>
   )
 }

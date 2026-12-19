@@ -1,0 +1,55 @@
+"""Tests run against a separate database (pakistan_legal_advisor_test) that is created and dropped by the tests.
+The development database is never touched."""
+import os
+import secrets
+
+os.environ["APP_ENV"] = "test"
+os.environ["MONGODB_DB"] = "pakistan_legal_advisor_test"
+os.environ["DEV_EXPOSE_CODES"] = "true"
+os.environ["UPLOAD_DIR"] = "./.test_uploads"
+os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.db import client, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+from app.schema import ensure_schema, seed_rbac  # noqa: E402
+from app.security import hash_password  # noqa: E402
+from app.utils import now  # noqa: E402
+
+TEST_DB = "pakistan_legal_advisor_test"
+PW = "Test@1234"
+
+
+@pytest.fixture(scope="session")
+def db():
+    assert get_db().name == TEST_DB, "tests must never run on the development database"
+    client().drop_database(TEST_DB)
+    d = get_db()
+    ensure_schema(d)
+    seed_rbac(d, now())
+    yield d
+    client().drop_database(TEST_DB)
+
+
+@pytest.fixture(scope="session")
+def api(db):
+    with TestClient(app) as c:
+        yield c
+
+
+def make_admin(db, email, role="admin", perms=None, status="active"):
+    t = now()
+    uid = db.users.insert_one({"email": email, "phone": None, "passwordHash": hash_password(PW), "role": "admin", "status": "active",
+                               "fullName": "Test Admin", "city": None, "preferredLanguage": "en", "emailVerifiedAt": t, "phoneVerifiedAt": None,
+                               "security": {"failedLoginCount": 0, "lockedUntil": None, "lastLoginAt": None, "passwordChangedAt": t, "tokenVersion": 0},
+                               "deletedAt": None, "createdAt": t, "updatedAt": t}).inserted_id
+    db.administrators.insert_one({"userId": uid, "roleCode": role, "permissions": perms or [], "status": status, "createdBy": None, "createdAt": t, "updatedAt": t})
+    return uid
+
+
+def login(api, ident, pw=PW):
+    r = api.post("/api/auth/login", json={"identifier": ident, "password": pw})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['accessToken']}"}

@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { ShieldOff, ArrowLeft } from 'lucide-react'
 import { LAWYER_DECISIONS } from '../data/mock'
+import { useApiMode, useSession } from './session'
+import { api } from '../lib/api'
 
 // Admin roles and permissions (prototype: stored in localStorage, the back end will enforce them later).
 // Super Admin: everything. Permissioned Admin: only the modules and actions the Super Admin ticked.
@@ -42,6 +44,54 @@ const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
 
 const Ctx = createContext(null)
 export function AdminProvider({ children }) {
+  return useApiMode() ? <ApiAdminProvider>{children}</ApiAdminProvider> : <LocalAdminProvider>{children}</LocalAdminProvider>
+}
+
+/* ---------- API mode: roles and permissions come from the server (administrators / roles / permissions collections).
+   The server enforces every permission; these checks only hide and disable controls. */
+const ROLE_LABEL = { super_admin: 'Super Admin', admin: 'Permissioned Admin' }
+const toPerms = list => (list || []).reduce((m, code) => { const [mod, act] = code.split('.'); (m[mod] = m[mod] || []).push(act); return m }, {})
+const fromPerms = perms => Object.entries(perms || {}).flatMap(([mod, acts]) => acts.map(a => `${mod}.${a}`))
+const DECISION_API = { Approved: 'approved', Rejected: 'rejected', 'Documents requested': 'documents_requested', Suspended: 'suspended', Reinstated: 'reinstated' }
+const DECISION_LABEL = Object.fromEntries(Object.entries(DECISION_API).map(([k, v]) => [v, k]))
+const human = a => a.replace(/[._]/g, ' ').replace(/^\w/, c => c.toUpperCase())
+
+function ApiAdminProvider({ children }) {
+  const { user } = useSession()
+  const isSuper = user?.admin?.roleCode === 'super_admin'
+  const me = useMemo(() => ({ id: user.admin?.id, userId: user.id, name: user.fullName, email: user.email, role: ROLE_LABEL[user.admin?.roleCode] || 'Permissioned Admin',
+    status: 'Active', perms: toPerms(user.admin?.permissions) }), [user])
+  const [admins, setAdmins] = useState([me])
+  const [log, setLog] = useState([])
+  const [decisions, setDecisions] = useState([])
+  const loadAdmins = useCallback(() => isSuper && api.get('/admin/admins').then(r => setAdmins(r.items.map(a => ({
+    id: a.id, userId: a.userId, name: a.fullName, email: a.email, role: ROLE_LABEL[a.roleCode], status: a.status === 'active' ? 'Active' : 'Inactive',
+    added: (a.createdAt || '').slice(0, 10), perms: toPerms(a.permissions) })))).catch(() => {}), [isSuper])
+  const loadLog = useCallback(() => isSuper && api.get('/admin/activity?limit=100').then(r => setLog(r.items.map(x => [x.actorName || 'Unknown', human(x.action),
+    [x.targetType, x.targetId].filter(Boolean).join(' · ') || '—', stampOf(x.createdAt), x.actorId, x.actorRole === 'super_admin' ? 'Super Admin' : 'Permissioned Admin']))).catch(() => {}), [isSuper])
+  const loadDecisions = useCallback(() => isSuper && api.get('/admin/lawyer-decisions?limit=100').then(r => setDecisions(r.items.map((d, i) => ({
+    id: `DEC-${String(r.total - i).padStart(3, '0')}`, lawyerId: d.lawyerId, lawyer: d.lawyer, bar: d.barCouncil, enrol: d.enrolmentNo, spec: '', city: d.city,
+    decision: DECISION_LABEL[d.decision] || d.decision, reason: d.reason || '', adminId: d.adminId, admin: d.admin, role: ROLE_LABEL[d.adminRole] || d.adminRole, time: stampOf(d.at) })))).catch(() => {}), [isSuper])
+  useEffect(() => { loadAdmins(); loadLog(); loadDecisions() }, [loadAdmins, loadLog, loadDecisions])
+  const can = useCallback((mod, act = 'view') => isSuper || (mod !== 'admins' && (user.admin?.permissions || []).includes(`${mod}.${act}`)), [isSuper, user])
+  const audit = useCallback(() => { /* the server writes the audit log for every real action */ }, [])
+  const decide = useCallback(async (l, decision, reason = '') => {
+    const why = reason.trim() || (decision === 'Approved' ? null : `${decision} by an administrator`)
+    await api.post(`/admin/lawyers/${l.id}/decision`, { decision: DECISION_API[decision] || decision, reason: why })
+    loadDecisions(); loadLog()
+  }, [loadDecisions, loadLog])
+  // new admins: always Permissioned Admin (a Super Admin cannot be created from the web); `password` is the temporary password
+  const save = useCallback(async a => {
+    if (a.userId || admins.some(x => x.id === a.id && x.userId)) await api.patch(`/admin/admins/${a.id}`, { permissions: fromPerms(a.perms), status: a.status === 'Inactive' ? 'inactive' : 'active' })
+    else await api.post('/admin/admins', { fullName: a.name, email: a.email, password: a.password, permissions: fromPerms(a.perms) })
+    await loadAdmins(); loadLog()
+  }, [admins, loadAdmins, loadLog])
+  const remove = useCallback(async id => { await api.patch(`/admin/admins/${id}`, { status: 'inactive' }); await loadAdmins(); loadLog() }, [loadAdmins, loadLog])
+  return <Ctx.Provider value={{ admins, me, isSuper, can, audit, log, decisions, decide, save, remove, nextId: () => '', live: true }}>{children}</Ctx.Provider>
+}
+const stampOf = iso => { if (!iso) return ''; const d = new Date(iso), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` }
+
+function LocalAdminProvider({ children }) {
   const [admins, setAdmins] = useState(loadAdmins)
   const [meId] = useState(() => read(ME, 'ADM-01'))
   const [log, setLog] = useState(() => read(LOG, []))

@@ -75,7 +75,7 @@
   {
    "id": "F05a",
    "cat": "Functional",
-   "name": "Sign-up has the 3-step bar Account, Verify, Complete",
+   "name": "Sign-up has the 2-step bar Account, Complete (no verification step for citizens)",
    "res": "PASS",
    "info": "",
    "ref": ""
@@ -115,23 +115,7 @@
   {
    "id": "F10",
    "cat": "Functional",
-   "name": "Valid registration reaches verification (step 2: Verify) with the mobile number shown",
-   "res": "PASS",
-   "info": "",
-   "ref": ""
-  },
-  {
-   "id": "F10a",
-   "cat": "Functional",
-   "name": "Wrong verification code is refused with a reason",
-   "res": "PASS",
-   "info": "",
-   "ref": ""
-  },
-  {
-   "id": "F10b",
-   "cat": "Functional",
-   "name": "Correct code completes registration (step 3: Complete)",
+   "name": "Valid registration completes at once (step 2: Complete)",
    "res": "PASS",
    "info": "",
    "ref": ""
@@ -156,6 +140,22 @@
    "id": "F13",
    "cat": "Functional",
    "name": "Forgot password asks for the 6-digit code",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F10a",
+   "cat": "Functional",
+   "name": "Wrong verification code is refused with a reason",
+   "res": "PASS",
+   "info": "",
+   "ref": ""
+  },
+  {
+   "id": "F10b",
+   "cat": "Functional",
+   "name": "Correct code opens Set New Password",
    "res": "PASS",
    "info": "",
    "ref": ""
@@ -1013,7 +1013,7 @@
    "cat": "Performance",
    "name": "Every page ready (DOMContentLoaded) in under 2 s",
    "res": "PASS",
-   "info": "max 114 ms",
+   "info": "max 93 ms",
    "ref": ""
   },
   {
@@ -1044,22 +1044,22 @@
   "/user/settings": []
  },
  "perf": {
-  "/": 74,
-  "/login": 102,
-  "/register": 93,
-  "/register/lawyer": 76,
-  "/forgot-password": 63,
-  "/user/dashboard": 57,
-  "/user/advisor": 68,
-  "/user/cases": 90,
-  "/user/cases/PK-2041": 84,
-  "/user/lawyers": 114,
-  "/user/lawyers/LAW-201": 77,
-  "/user/laws": 70,
-  "/user/notifications": 75,
-  "/user/messages": 67,
-  "/user/settings": 73
+  "/": 73,
+  "/login": 65,
+  "/register": 67,
+  "/register/lawyer": 58,
+  "/forgot-password": 52,
+  "/user/dashboard": 60,
+  "/user/advisor": 91,
+  "/user/cases": 65,
+  "/user/cases/PK-2041": 79,
+  "/user/lawyers": 93,
+  "/user/lawyers/LAW-201": 89,
+  "/user/laws": 68,
+  "/user/notifications": 79,
+  "/user/messages": 57,
+  "/user/settings": 56
  },
  "base": "http://localhost:4173",
- "time": "2026-12-15 21:07"
+ "time": "2026-12-19 22:24"
 }

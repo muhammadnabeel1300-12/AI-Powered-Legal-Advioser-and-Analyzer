@@ -3,13 +3,15 @@ import { Link, useSearchParams, useLocation } from 'react-router-dom'
 import { Bell, CheckCheck, FolderOpen, CalendarDays, FileCheck2, BookOpen, Search, ShieldCheck } from 'lucide-react'
 import { PageHeader, Badge, Modal, Btn, Empty, useToast } from '../../components/ui'
 import { KB } from '../../data/mock'
+import { useApiMode } from '../../components/session'
 
 export function Laws() {
   const [params] = useSearchParams()
   const [q, setQ] = useState(params.get('q') || '')
   const [area, setArea] = useState('All')
   const [open, setOpen] = useState(null)
-  const list = KB.filter(k => k.status === 'Verified').filter(k => (area === 'All' || k.area === area) && k.title.toLowerCase().includes(q.toLowerCase()))
+  const apiMode = useApiMode()   // API mode: no sample library; verified Acts arrive with the RAG ingestion pipeline (planned)
+  const list = (apiMode ? [] : KB).filter(k => k.status === 'Verified').filter(k => (area === 'All' || k.area === area) && k.title.toLowerCase().includes(q.toLowerCase()))
   return (
     <>
       <PageHeader eyebrow="Legal library" title="View Laws" desc="Verified Pakistani legal sources used by the AI assistant. Property and family law only." />
@@ -18,7 +20,8 @@ export function Laws() {
         <div role="group" aria-label="Filter by area" style={{ display: 'flex', gap: 8 }}>{['All', 'Property', 'Family'].map(a => <button key={a} aria-pressed={area === a} className={`chip ${area === a ? 'on' : ''}`} onClick={() => setArea(a)}>{a}</button>)}</div>
         <span className="muted" style={{ fontSize: 13 }} aria-live="polite">{list.length} {list.length === 1 ? 'law' : 'laws'} found</span>
       </div>
-      {list.length === 0 ? <div className="card"><Empty kind="doc" title="No laws found" text="Try a different search or area." action={<Btn onClick={() => { setQ(''); setArea('All') }}>Clear filters</Btn>} /></div> :
+      {list.length === 0 ? <div className="card">{apiMode ? <Empty kind="doc" title="The law library is being prepared" text="Verified Pakistani property and family laws will appear here after an administrator adds and verifies them." action={<Link to="/user/advisor" className="btn primary">Ask AI Assistant</Link>} />
+        : <Empty kind="doc" title="No laws found" text="Try a different search or area." action={<Btn onClick={() => { setQ(''); setArea('All') }}>Clear filters</Btn>} />}</div> :
         <div className="grid g3">{list.map(k => (
           <button key={k.id} className="card hover" style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10 }} onClick={() => setOpen(k)}>
             <span className="si" style={{ width: 44, height: 44, borderRadius: 12, display: 'grid', placeItems: 'center', background: '#DCF2E9', color: '#0B7F57' }}><BookOpen size={20} /></span>
