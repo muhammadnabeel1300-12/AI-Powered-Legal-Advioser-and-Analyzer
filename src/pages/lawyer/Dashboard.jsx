@@ -7,7 +7,7 @@ import { REQUESTS, LAWYERS } from '../../data/mock'
 import { HeroBookArt } from '../../components/Art'
 import { APPOINTMENTS, EARN_TOTAL, apptFromApi } from './Practice'
 import { useSession } from '../../components/session'
-import { api } from '../../lib/api'
+import { api, firstName } from '../../lib/api'
 
 export default function LawyerDashboard() {
   const loading = useLoading(300)
@@ -27,7 +27,7 @@ export default function LawyerDashboard() {
   const waiting = (apiMode ? 0 : REQUESTS.filter(r => r.status === 'New').length) + live.length
   const upcoming = (apiMode ? real.appts : APPOINTMENTS).filter(a => a.status === 'Upcoming')
   const next = upcoming[0]
-  const name = apiMode ? (user?.fullName || '').replace(/^Adv\.?\s*/i, '').split(' ')[0] : DEMO_LAWYER.replace('Adv. ', '').split(' ')[0]
+  const name = apiMode ? firstName(user?.fullName) : DEMO_LAWYER.replace('Adv. ', '').split(' ')[0]
   const tiles = [
     { to: '/lawyer/cases', icon: Folder, v: apiMode ? real.cases : 12, l: 'Total Cases' },
     { to: '/lawyer/appointments', icon: CalendarDays, v: upcoming.length, l: 'Upcoming' },

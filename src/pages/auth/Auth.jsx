@@ -6,7 +6,7 @@ import { Logo, Btn, Modal, useToast } from '../../components/ui'
 import { loadAdmins, setAdminSession, logAdminSignIn, ADMIN_PASSWORD } from '../../components/admins'
 import { WelcomeArt, PillarsArt, MailLockArt, ShieldChatArt, LockCheckArt, SuccessArt, SkylineArt } from '../../components/Art'
 import { useSession, PORTAL_HOME } from '../../components/session'
-import { api } from '../../lib/api'
+import { api, firstName } from '../../lib/api'
 
 // API field names -> this page's input names, so a server message appears under the right input
 const FIELD = { fullName: 'name', email: 'email', phone: 'phone', password: 'password', enrolmentNo: 'enrol', practiceAreas: 'areas', experienceYears: 'exp', newPassword: 'newpw', acceptTerms: 'terms' }
@@ -162,7 +162,7 @@ export function Login() {
     if (session.mode === 'api') {   // real sign-in: the portal comes from the account's role
       try {
         const u = await session.login(f.email.trim(), f.password, remember)
-        toast(`Welcome back, ${u.fullName.replace(/^Adv\. /, '').split(' ')[0]}`); nav(PORTAL_HOME[u.portal])
+        toast(`Welcome back, ${firstName(u.fullName)}`); nav(PORTAL_HOME[u.portal])
       } catch (ex) { fail(ex.message) }
       return
     }

@@ -83,3 +83,10 @@ export const stamp = iso => { if (!iso) return ''; const d = new Date(iso), p = 
 export const sizeLabel = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`
 export const areaLabel = a => a === 'family' ? 'Family Law' : a === 'property' ? 'Property Disputes' : a
 export const statusLabel = s => (s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+
+// name to greet someone by: the first word after titles and common prefixes ("Muhammad Ali" -> "Ali", "Adv. Sara Khan" -> "Sara")
+const PREFIX = /^(adv\.?|advocate|mr\.?|mrs\.?|ms\.?|dr\.?|m\.|muhammad|mohammad|muhammed|mohammed|syed|sayed|hafiz|mian)$/i
+export const firstName = full => {
+  const w = (full || '').trim().split(/\s+/).filter(Boolean)
+  return w.find(x => !PREFIX.test(x)) || w[w.length - 1] || ''
+}

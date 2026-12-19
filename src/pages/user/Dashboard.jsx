@@ -3,6 +3,7 @@ import { ArrowRight, MessageCircle, Search, Users, FileText } from 'lucide-react
 import { useLoading, PageSkeleton } from '../../components/ui'
 import { HeroScalesArt } from '../../components/Art'
 import { useSession } from '../../components/session'
+import { firstName } from '../../lib/api'
 
 // citizen dashboard: welcome band and four big actions (reference picture)
 const TILES = [
@@ -15,7 +16,7 @@ const TILES = [
 export default function UserDashboard() {
   const loading = useLoading(300)
   const { mode, user } = useSession()
-  const first = mode === 'api' ? (user?.fullName || '').trim().split(/\s+/).slice(-1)[0] : 'Ali'
+  const first = mode === 'api' ? firstName(user?.fullName) : 'Ali'
   if (loading) return <PageSkeleton />
   return (
     <>

@@ -4,6 +4,7 @@ import { motion, AnimatePresence, MotionConfig } from 'framer-motion'
 import { ChevronDown, Bell, HelpCircle, LogOut, User, Settings, ChevronRight, Menu, CheckCheck, Keyboard, ShieldCheck, BookOpen, Phone, Headset, MessageSquare } from 'lucide-react'
 import { Logo, Illustration, Modal, Btn, readPrefs, PageSkeleton } from './ui'
 import { useSession, PORTAL_HOME } from './session'
+import { firstName } from '../lib/api'
 import { NAV, PORTALS, CRUMBS, CRUMBS_USER } from '../data/nav'
 import { Avatar } from './ui'
 import CommandPalette from './CommandPalette'
@@ -105,7 +106,7 @@ function Topbar({ openMobile, openCmd, openHelp, mobileOpen, portal }) {
   const navigate = useNavigate()
   const { me } = useAdmin(); const { user } = useSession(); const signOut = useSignOut()
   const meta = portal === 'admin' && me ? { ...PORTALS.admin, user: me.name, role: me.role, email: me.email } : user ? { ...PORTALS[portal], user: user.fullName, email: user.email } : PORTALS[portal]; const base = '/' + portal; const settingsTo = portal === 'lawyer' ? '/lawyer/profile' : base + '/settings'
-  const short = portal === 'user' ? (user ? user.fullName.split(' ').slice(-1)[0] : 'Ali') : portal === 'admin' ? (me?.role === 'Super Admin' ? 'Super Admin' : meta.user) : meta.user.replace(/^Adv\. /, '')
+  const short = portal === 'user' ? (user ? firstName(user.fullName) : 'Ali') : portal === 'admin' ? (me?.role === 'Super Admin' ? 'Super Admin' : meta.user) : meta.user.replace(/^Adv\. /, '')
   const [menu, setMenu] = useState(null)
   const { items: notifs, markRead, markAll } = useNotifs()
   const [logout, setLogout] = useState(false)

@@ -121,6 +121,7 @@ qa/                 Playwright browser tests
 |---|---|---|
 | `backend/tests` | 46 API and database tests, run on a separate test database | `cd backend` then `.venv\Scripts\python -m pytest` |
 | `qa/qa_api_integration.py` | 33 browser checks on the real API. Creates its own `qa.*@example.com` accounts and removes them afterwards, so it works on an empty database | Backend + `npm run dev`, then `python qa/qa_api_integration.py` |
+| `qa/qa_accounts.py` | 13 checks of account creation through the web forms: citizen sign-up, login by email and mobile, 4-step lawyer registration with code and licence upload, forgot password. Removes its accounts afterwards | Backend + `npm run dev`, then `python qa/qa_accounts.py` |
 | `qa/qa_citizen.py` | 128 demo-mode tests for the citizen portal (functional, HCI, WCAG 2.1 AA, keyboard, responsive) | See below |
 | `qa/qa_portals.py` | 118 demo-mode tests for the lawyer and admin portals, admin roles and the link between portals | See below |
 
