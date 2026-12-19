@@ -101,6 +101,20 @@ Run from `backend/` with `.venv\Scripts\python -m scripts.<name>`:
 | `backup` | Backs up to `backups/<date>/`, or restores with `--restore <folder>`. |
 | `clear_data --yes` | Takes a backup, then removes every record but keeps roles and permissions. |
 
+## Project structure
+
+```
+src/                React front end (pages for the citizen, lawyer and admin portals)
+  components/       shared UI, session and data providers
+  lib/api.js        API client (API mode) with demo-mode fallback
+  data/             sample data used only in demo mode
+backend/            FastAPI + MongoDB API
+  app/routers/      endpoints (auth, cases, conversations, documents, AI, admin, ...)
+  scripts/          setup, admin, backup and QA helpers
+  tests/            pytest suite
+qa/                 Playwright browser tests
+```
+
 ## Tests
 
 | Test | What it covers | How to run |
