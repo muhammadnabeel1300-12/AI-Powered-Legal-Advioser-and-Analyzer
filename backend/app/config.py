@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     storage_provider: str = "local"              # local (files on disk) | gridfs (inside MongoDB, for hosts whose disk is wiped)
     upload_dir: str = "./uploads"
     outbox_dir: str = "./outbox"                 # e-mail/SMS are planned; codes are written here as text files
-    max_upload_mb: int = 5
+    max_upload_mb: int = 4                       # Vercel accepts requests up to 4.5 MB
+    auto_setup: bool = True                      # create collections, indexes and roles at start (off on Vercel: run scripts.init_db once)
 
     # development only: the API returns verification / reset codes so the UI can show them
     dev_expose_codes: bool = False

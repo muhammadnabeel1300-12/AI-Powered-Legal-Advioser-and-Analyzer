@@ -29,7 +29,7 @@ What protects the data today, and what still has to be done before real users.
 - AI conversations, documents, payments and notifications are per account.
 
 ## Files
-- Type is checked by the file's first bytes (PDF/JPEG/PNG), not by its name; 5 MB limit.
+- Type is checked by the file's first bytes (PDF/JPEG/PNG), not by its name; 4 MB limit.
 - Files are saved under random names in `backend/uploads`; paths are resolved and checked so nothing outside that folder can be served. MongoDB stores only metadata and a SHA-256 hash.
 - Downloads send `Cache-Control: no-store`.
 

@@ -16,7 +16,7 @@ A web platform that helps people in Pakistan understand **property** and **famil
 - Ask AI Assistant: Chat mode, and Agent mode, which shows its steps and recommends lawyers. Attach a document to see which sections may apply.
 - Find a Lawyer: verified lawyers only, filtered by city, with fee and experience. Book a consultation with explicit consent for what is shared.
 - Messages open only after the lawyer accepts. Documents are shared privately inside that chat.
-- Track cases, keep personal documents (PDF/JPG/PNG up to 5 MB), see appointments, payment records and notifications.
+- Track cases, keep personal documents (PDF/JPG/PNG up to 4 MB), see appointments, payment records and notifications.
 
 **Lawyer portal**
 - Accept or decline consultation requests, chat with clients, manage cases, appointments, calendar, earnings and reviews.
@@ -110,9 +110,9 @@ Sign-ups are rate-limited to 10 per 10 minutes, so wait about 10 minutes between
 
 ## Put it online
 
-- `render.yaml`: the API on Render. Type `MONGODB_URI` in the Render dashboard, never in the file.
-- `vercel.json`: the front end on Vercel. It forwards `/api` to the API host, so replace `REPLACE-WITH-RENDER-HOST` with the Render address first.
-- Uploaded files are stored inside MongoDB (`STORAGE_PROVIDER=gridfs`), because Render's free plan wipes its disk.
+- `vercel.json` and `api/index.py`: the website and the API together on Vercel, on one address. `MONGODB_URI` and `JWT_SECRET` are set as environment variables in Vercel, never in a file.
+- `render.yaml`: an alternative, the API on Render (Render asks for a bank card).
+- Uploaded files are stored inside MongoDB (`STORAGE_PROVIDER=gridfs`), because these hosts do not keep files on disk.
 
 ## Documentation
 

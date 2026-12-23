@@ -60,7 +60,7 @@ Password rule: 8–128 characters with upper and lower case, a number and a symb
 ## Documents (`/documents`)
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| POST | /documents | C, L | multipart `file` (PDF/JPG/PNG checked by content, ≤5 MB), `purpose`, `caseId?` |
+| POST | /documents | C, L | multipart `file` (PDF/JPG/PNG checked by content, ≤4 MB), `purpose`, `caseId?` |
 | GET | /documents | C, L | own files (metadata only) |
 | GET | /documents/{id}/download | owner · chat partner with consent · A `lawyers.verify` for verification files | streams the file |
 | DELETE | /documents/{id} | owner | file removed, metadata kept with `deletedAt` |

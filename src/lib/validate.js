@@ -6,7 +6,7 @@ export const PW_HINT = '8 characters or more, with upper and lower case letters,
 export const pwError = p => !p ? 'Enter a password.' : p.length < 8 ? 'Use at least 8 characters.' : p.length > 128 ? 'Use at most 128 characters.'
   : !/[a-z]/.test(p) || !/[A-Z]/.test(p) ? 'Use both upper and lower case letters.' : !/\d/.test(p) ? 'Add at least one number.' : /^[A-Za-z0-9]+$/.test(p) ? 'Add at least one symbol, such as @ or #.' : ''
 
-export const MAX_MB = 5
+export const MAX_MB = 4      // the online host accepts requests up to 4.5 MB
 // null when the file can be uploaded, otherwise the reason (same formats and size as the server)
 export function checkFile(f) {
   if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) return `“${f.name}” is not supported. Upload a PDF, JPG or PNG file.`

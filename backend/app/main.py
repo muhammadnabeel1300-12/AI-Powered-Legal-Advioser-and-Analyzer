@@ -23,8 +23,9 @@ async def lifespan(_: FastAPI):
     try:
         db = database.get_db()
         database.ping()
-        ensure_schema(db)            # idempotent: collections, validators, indexes
-        seed_rbac(db, now())         # roles and permissions reference data
+        if settings.auto_setup:
+            ensure_schema(db)        # idempotent: collections, validators, indexes
+            seed_rbac(db, now())     # roles and permissions reference data
         log.info("MongoDB ready: %s", settings.mongodb_db)
         try:
             if ensure_initial_admin(db, settings.initial_admin_email, settings.initial_admin_password, settings.initial_admin_name):
