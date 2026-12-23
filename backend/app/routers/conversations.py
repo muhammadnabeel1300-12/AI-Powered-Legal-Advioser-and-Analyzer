@@ -44,8 +44,10 @@ def _decorate(db: Database, rows: list[dict]) -> list[dict]:
     lawyers = {lp["_id"]: lp for lp in db.lawyers.find({"_id": {"$in": [r["lawyerId"] for r in rows]}},
                                                        {"userId": 1, "specialization": 1, "city": 1, "experienceYears": 1, "consultationFee": 1, "ratingAvg": 1, "barCouncil": 1})}
     cases = {c["_id"]: c["caseNumber"] for c in db.cases.find({"_id": {"$in": [r["caseId"] for r in rows if r.get("caseId")]}}, {"caseNumber": 1})}
+    reviewed = {x["conversationId"] for x in db.reviews.find({"conversationId": {"$in": [r["_id"] for r in rows]}}, {"conversationId": 1})}
     for r in rows:
         lp = lawyers.get(r["lawyerId"], {})
+        r["reviewed"] = r["_id"] in reviewed
         r["caseNumber"] = cases.get(r.get("caseId"))
         r["citizenName"] = users.get(r["citizenId"], {}).get("fullName")
         r["lawyer"] = {**lp, "fullName": users.get(lp.get("userId"), {}).get("fullName")}

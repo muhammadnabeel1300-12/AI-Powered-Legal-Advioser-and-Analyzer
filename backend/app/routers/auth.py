@@ -165,12 +165,13 @@ def register_citizen(body: CitizenIn, request: Request, db: Database = Depends(g
 
 @router.post("/register/lawyer", status_code=201, dependencies=[Depends(rate_limit("register", 10, 600))])
 def register_lawyer(body: LawyerIn, request: Request, db: Database = Depends(get_db)):
-    """Lawyer: account (pending code) + professional profile (pending admin approval) + verification request."""
+    """Lawyer: account (pending code) + professional profile (pending admin approval) + verification request.
+    Without an e-mail service there is no code step; the profile still stays hidden until an administrator approves it."""
     if not platform(db)["lawyerSignup"]:
         raise HTTPException(403, "New lawyer applications are closed at the moment. Please try again later.")
     if db.lawyers.find_one({"barCouncil": body.barCouncil, "enrolmentNo": body.enrolmentNo.upper()}):
         raise HTTPException(409, "This enrolment number is already registered with this bar council.")
-    user = _insert_user(db, _new_user(body, "lawyer", "pending_verification"))
+    user = _insert_user(db, _new_user(body, "lawyer", "pending_verification" if settings.can_deliver_codes else "active"))
     t = now()
     try:
         lp = {"userId": user["_id"], "barCouncil": body.barCouncil, "enrolmentNo": body.enrolmentNo.upper(),
@@ -221,8 +222,6 @@ def verify_account(body: CodeIn, db: Database = Depends(get_db)):
     A.check_code(db, user, "verify_account", body.code, consume=True)
     t = now()
     upd = {"emailVerifiedAt": user.get("emailVerifiedAt") or t, "updatedAt": t}
-    if user["role"] == "lawyer":
-        upd["phoneVerifiedAt"] = t
     if user["status"] == "pending_verification":
         upd["status"] = "active"
     db.users.update_one({"_id": user["_id"]}, {"$set": upd})
@@ -316,6 +315,8 @@ def me(user: dict = Depends(current_user), db: Database = Depends(get_db)):
 @router.post("/password/forgot", dependencies=[Depends(rate_limit("forgot", 10, 600))])
 def forgot(body: IdentIn, db: Database = Depends(get_db)):
     """Same answer whether or not the account exists (no account enumeration)."""
+    if not settings.can_deliver_codes:
+        raise HTTPException(503, "Password reset by email is not available yet. Please contact support.")
     user = A.find_by_identifier(db, body.identifier)
     res = {"message": "If an account exists, a reset code has been sent.", "expiresInMinutes": settings.code_minutes}
     if user and user["status"] in ("active", "pending_verification"):

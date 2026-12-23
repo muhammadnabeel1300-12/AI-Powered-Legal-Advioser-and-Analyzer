@@ -20,7 +20,7 @@ function fromApi(c, me) {
   return {
     id: c.id, lawyer: toCard(c.lawyer), client: c.citizenName, clientId: c.citizenId, mine: c.lawyer?.userId === me?.id, problem: c.problem, caseId: c.caseNumber || null,
     source: SOURCE[c.source] || c.source, status: cap(c.status), when: ago(c.createdAt), createdAt: c.createdAt, reason: c.declineReason,
-    shared: c.consent?.revokedAt ? [] : (c.consent?.sharedItems || []).map(k => SHARE_LABEL[k] || k), consentRevoked: !!c.consent?.revokedAt,
+    shared: c.consent?.revokedAt ? [] : (c.consent?.sharedItems || []).map(k => SHARE_LABEL[k] || k), consentRevoked: !!c.consent?.revokedAt, reviewed: !!c.reviewed,
     thread: (c.messages || []).map(m => ({ w: m.senderId === c.citizenId ? 'U' : 'L', t: m.body || 'Shared a document privately', file: m.attachments?.[0]?.fileName,
       docId: m.attachments?.[0]?.documentId, at: m.createdAt })),
   }
@@ -55,6 +55,7 @@ export function ConsultProvider({ children }) {
   const revoke = useCallback(id => run(api.post(`/conversations/${id}/consent/revoke`), 'You stopped sharing with this lawyer'), [run])
   const grant = useCallback(id => run(api.post(`/conversations/${id}/consent/grant`), 'You are sharing with this lawyer again'), [run])
   const close = useCallback(id => run(api.post(`/conversations/${id}/close`)), [run])
+  const review = useCallback((id, rating, comment) => run(api.post('/reviews', { conversationId: id, rating, comment }), 'Thank you. Your review was saved.'), [run])
   // a message may carry a real file (fileObj): it is uploaded to My Documents first and then shared only in this chat
   const post = useCallback(async (id, t, fileObj) => {
     const documentIds = fileObj ? [(await api.upload('/documents', fileObj, { purpose: 'chat' })).id] : []
@@ -63,5 +64,5 @@ export function ConsultProvider({ children }) {
   const send = useCallback((id, msg) => post(id, msg.t, msg.fileObj), [post])
   const reply = useCallback((id, t, _file, fileObj) => post(id, t, fileObj), [post])
   const active = lawyerId => list.find(c => c.lawyer?.id === lawyerId && (c.status === 'Pending' || c.status === 'Accepted'))
-  return <Ctx.Provider value={{ list, loading, request, accept, cancel, decline, reply, send, revoke, grant, close, active, refresh }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ list, loading, request, accept, cancel, decline, reply, send, revoke, grant, close, review, active, refresh }}>{children}</Ctx.Provider>
 }

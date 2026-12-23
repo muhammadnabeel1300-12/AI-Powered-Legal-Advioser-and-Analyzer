@@ -1,9 +1,12 @@
 """Sessions (refresh-token rotation), one-time codes and the shape of the signed-in user."""
+import logging
 import re
 import secrets
+import threading
 from datetime import timedelta
 from pathlib import Path
 
+import httpx
 from bson import ObjectId
 from fastapi import HTTPException, Response
 from pymongo.database import Database
@@ -98,13 +101,16 @@ def clear_cookie(response: Response):
 
 # ---------------------------------------------------------------- 6-digit codes (account verification, password reset)
 def send_code(db: Database, user: dict, purpose: str) -> dict:
-    """Creates a code (only its hash is stored). E-mail/SMS delivery is planned: today the code goes to backend/outbox."""
+    """Creates a code (only its hash is stored) and e-mails it. Without an e-mail service the code goes to backend/outbox;
+    in production there is then no way to read it, so none is made and the caller must not ask for one."""
+    if not settings.can_deliver_codes:
+        return {"required": False, "sentTo": None}
     db.auth_tokens.update_many({"userId": user["_id"], "purpose": purpose, "usedAt": None}, {"$set": {"revokedAt": now()}})
     code = new_code()
     db.auth_tokens.insert_one({"userId": user["_id"], "purpose": purpose, "tokenHash": token_hash(f"{user['_id']}:{purpose}:{code}"),
                                "attempts": 0, "expiresAt": now() + timedelta(minutes=settings.code_minutes),
                                "usedAt": None, "revokedAt": None, "createdAt": now()})
-    _outbox(user, purpose, code)
+    _deliver(user, purpose, code)
     res = {"sentTo": _mask(user), "expiresInMinutes": settings.code_minutes}
     if settings.dev_expose_codes:
         res["devCode"] = code           # development only (config refuses this in production)
@@ -128,15 +134,31 @@ def check_code(db: Database, user: dict, purpose: str, code: str, consume: bool)
 
 
 def _mask(user: dict) -> str:
-    if user.get("phone") and user["role"] == "lawyer":
-        return user["phone"][:6] + "*****" + user["phone"][-2:]
     name, _, domain = user["email"].partition("@")
     return f"{name[:2]}***@{domain}"
 
 
-def _outbox(user: dict, purpose: str, code: str):
+def _deliver(user: dict, purpose: str, code: str):
     if settings.app_env == "test":
         return
+    if settings.sends_email:          # in the background: the answer takes the same time whether or not the account exists
+        threading.Thread(target=_email, args=(user["email"], purpose, code), daemon=True).start()
+    else:
+        _outbox(user, purpose, code)
+
+
+def _email(to: str, purpose: str, code: str):
+    what = "reset your password" if purpose == "reset_password" else "verify your account"
+    try:
+        httpx.post("https://api.brevo.com/v3/smtp/email", headers={"api-key": settings.brevo_api_key}, timeout=15, json={
+            "sender": {"email": settings.email_from, "name": "AI Legal Advisor and Analyzer"}, "to": [{"email": to}],
+            "subject": f"Your code to {what}",
+            "textContent": f"Your code to {what} is {code}. It expires in {settings.code_minutes} minutes.\n\nIf you did not ask for it, ignore this message."}).raise_for_status()
+    except httpx.HTTPError as e:      # never log the code or the address
+        logging.getLogger("uvicorn.error").error("Could not send a %s e-mail: %s", purpose, type(e).__name__)
+
+
+def _outbox(user: dict, purpose: str, code: str):
     folder = Path(settings.outbox_dir)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{now():%Y%m%d-%H%M%S}-{purpose}-{user['_id']}.txt").write_text(

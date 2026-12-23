@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     # development only: the API returns verification / reset codes so the UI can show them
     dev_expose_codes: bool = False
 
+    # E-mail over HTTPS (Brevo), because free hosts block the normal mail ports. Empty = no e-mail is sent.
+    brevo_api_key: str = ""
+    email_from: str = ""                         # a sender address confirmed in Brevo
+
     code_minutes: int = 15                       # verification and reset codes
     max_code_attempts: int = 5
     max_failed_logins: int = 5
@@ -46,6 +50,15 @@ class Settings(BaseSettings):
     def mongodb_host(self) -> str:
         """The server name only. The full address can hold a password, so it is never logged or printed."""
         return self.mongodb_uri.split("://", 1)[-1].rsplit("@", 1)[-1].split("/", 1)[0].split("?", 1)[0]
+
+    @property
+    def sends_email(self) -> bool:
+        return bool(self.brevo_api_key and self.email_from)
+
+    @property
+    def can_deliver_codes(self) -> bool:
+        """In production a code is useless unless it can be e-mailed; elsewhere it is in backend/outbox."""
+        return self.sends_email or not self.is_production
 
     @property
     def is_production(self) -> bool:

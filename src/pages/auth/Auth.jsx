@@ -221,7 +221,7 @@ function VerifyCode({ to, onVerified, onChange, verify, resend, devCode }) {
       <p className="sub">Enter the 6-digit code sent to<br /><b className="to">{shown}</b></p>
       <OtpInput key={round} onChange={v => { setCode(v); setErr('') }} invalid={!!err} describedBy={err ? 'otp-e' : 'otp-h'} />
       {err ? <span className="err" id="otp-e" role="alert" style={{ justifyContent: 'center' }}><AlertTriangle size={13} />{err}</span>
-        : <span className="hint" id="otp-h">{hint ? <>Development: your code is {hint}. E-mail/SMS delivery is planned.</> : 'Check your messages for the code.'}</span>}
+        : <span className="hint" id="otp-h">{hint ? <>Development: your code is {hint}. E-mail/SMS delivery is planned.</> : 'Check your email for the code.'}</span>}
       <p className="otp-resend">{left > 0 ? <>Resend Code in <span className="num">00:{String(left).padStart(2, '0')}</span></>
         : <button type="button" className="link" onClick={again}>Resend Code</button>}</p>
       <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Checking…' : 'Verify'}</Btn>
@@ -322,6 +322,7 @@ function LawyerSignUp() {
         fullName: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), password: f.password, acceptTerms: f.terms,
         barCouncil: BAR_API[f.bar] || f.bar, enrolmentNo: f.enrol.trim(), experienceYears: +f.exp, city: f.city,
         practiceAreas: f.areas.map(a => a.startsWith('Property') ? 'property' : 'family') })
+      if (r.verification?.required === false) return await afterCode()       // no email service: an administrator checks the lawyer
       setDevCode(r.verification?.devCode || null); setStep(5)
     } catch (ex) {
       const fe = apiErrors(ex); const first = Object.keys(fe)[0]
@@ -336,7 +337,7 @@ function LawyerSignUp() {
       for (const [k, d] of Object.entries(docs)) if (d.file) uploaded.push({ kind: kinds[k] || 'other', documentId: (await api.upload('/documents', d.file, { purpose: 'verification' })).id })
       if (uploaded.length) await api.post('/lawyers/me/verification', { documents: uploaded })
       await session.logout()
-    } catch (ex) { toast(`Your account is verified, but the documents could not be sent: ${ex.message} You can upload them after you log in.`) }
+    } catch (ex) { toast(`Your account was created, but the documents could not be sent: ${ex.message} You can upload them after you log in.`) }
     setStep(6)
   }
   const check = () => {
@@ -443,9 +444,9 @@ function LawyerSignUp() {
         </div>
         {step === 1 && <p className="auth-foot">Already have an account? <Link to="/login" className="link">Login</Link></p>}
       </form>}
-      {step === 5 && <VerifyCode to={f.phone} devCode={devCode} verify={code => api.post('/auth/verify', { identifier: f.email.trim(), code })}
+      {step === 5 && <VerifyCode to={f.email} devCode={devCode} verify={code => api.post('/auth/verify', { identifier: f.email.trim(), code })}
         resend={() => api.post('/auth/verify/resend', { identifier: f.email.trim() })} onVerified={afterCode} />}
-      {step === 6 && <Done title="Application Submitted!" text="Your mobile number is verified. An administrator will check your licence. You can login now; your profile goes public after approval." />}
+      {step === 6 && <Done title="Application Submitted!" text="An administrator will check your licence. You can login now; your profile goes public after approval." />}
     </AuthPage>
   )
 }
@@ -487,9 +488,9 @@ export function Forgot() {
       {stage === 'id' && <form onSubmit={send} noValidate className="auth-center">
         <div className="auth-ill"><MailLockArt /></div>
         <h1 className="auth-title">Forgot Password?</h1>
-        <p className="sub">Enter your email or mobile number and we’ll send you a reset link.</p>
+        <p className="sub">Enter your email or mobile number and we’ll email you a 6-digit code.</p>
         <IconInput icon={Mail} label="Email or Phone Number" name="email" autoComplete="username" value={id} onChange={v => { setId(v); setErr({}) }} error={err.id} inputRef={ref} />
-        <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Sending…' : 'Send Reset Link'}</Btn>
+        <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Sending…' : 'Send Code'}</Btn>
         <Link to="/login" className="link auth-sub-link"><ArrowLeft size={15} />Back to Login</Link>
       </form>}
       {stage === 'code' && <VerifyCode to={id} devCode={devCode} verify={c => api.post('/auth/password/verify-code', { identifier: id.trim(), code: c })} resend={ask}

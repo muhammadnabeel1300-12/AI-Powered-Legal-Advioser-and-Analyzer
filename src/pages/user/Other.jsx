@@ -7,11 +7,11 @@ import { api } from '../../lib/api'
 import { saveBlob, saveDocument } from '../../lib/files'
 import { checkFile, nameError, PK_MOBILE } from '../../lib/validate'
 import { useSession } from '../../components/session'
-import { FileText, Download, Trash2, Send, Camera, Paperclip, Lock, ShieldCheck, BadgeCheck, MapPin, Mail, Phone, CalendarDays, Pencil, Bot, FolderOpen, MessageSquare, Check, Circle } from 'lucide-react'
+import { FileText, Download, Trash2, Send, Camera, Paperclip, Lock, ShieldCheck, BadgeCheck, MapPin, Mail, Phone, CalendarDays, Pencil, Bot, FolderOpen, MessageSquare, Check, Circle, Star } from 'lucide-react'
 import { PageHeader, Btn, Badge, useToast, PageSkeleton, Tabs, Field, Switch, Avatar, Empty, Modal, readPrefs, savePrefs, Pattern } from '../../components/ui'
 
 export function Messages() {
-  const { list, loading, send, cancel } = useConsults()
+  const { list, loading, send, cancel, review } = useConsults()
   const [params] = useSearchParams()
   const shown = list.filter(c => c.status !== 'Cancelled')
   const [sel, setSel] = useState(params.get('c') || shown[0]?.id)
@@ -19,6 +19,9 @@ export function Messages() {
   const toast = useToast()
   const c = shown.find(x => x.id === sel) || shown[0]
   const open = c?.status === 'Accepted'
+  const [rate, setRate] = useState(null); const [stars, setStars] = useState(5); const [note, setNote] = useState('')
+  const saveReview = async () => { try { await review(rate.id, stars, note.trim() || null); setRate(null) } catch { /* shown */ } }
+  const rateBtn = c && !c.reviewed && ['Accepted', 'Closed'].includes(c.status) && <Btn size="sm" icon={Star} onClick={() => { setStars(5); setNote(''); setRate(c) }}>Rate lawyer</Btn>
   const [pay, setPay] = useState(null); const [provider, setProvider] = useState('jazzcash'); const nav = useNavigate()
   // creates a payment RECORD only: no gateway is connected, so nothing is charged and nothing is marked paid
   const startPayment = async () => {
@@ -43,7 +46,7 @@ export function Messages() {
         <div style={{ borderRight: "1px solid var(--line)" }} role="group" aria-label="Consultations">{shown.map(x => <button key={x.id} onClick={() => setSel(x.id)} aria-current={c.id === x.id ? "true" : undefined} className={`hist-item ${c.id === x.id ? 'on' : ''}`} style={{ display: 'flex', gap: 10, alignItems: 'center', borderRadius: 0, padding: 14 }}><Avatar name={x.lawyer.name} size={38} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ color: 'var(--text)', fontSize: 13.5 }}>{x.lawyer.name}</b><small style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>{x.thread.length ? x.thread[x.thread.length - 1].t : x.problem}</small></span><Badge tone={x.status === 'Accepted' ? 'success' : x.status === 'Declined' ? 'danger' : 'warning'}>{x.status}</Badge></button>)}</div>
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           <div style={{ padding: 14, borderBottom: '1px solid var(--line)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.lawyer.name}</b><Badge tone={open ? 'success' : c.status === 'Declined' ? 'danger' : 'warning'}>{open ? 'Accepted' : c.status === 'Declined' ? 'Declined by the lawyer' : c.status === 'Closed' ? 'Closed' : 'Waiting for the lawyer to accept'}</Badge><span className="muted" style={{ fontSize: 12 }}>via {c.source}{c.caseId ? ` · ${c.caseId}` : ''}</span>
-            {open && <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}><Link to="/user/appointments" className="btn ghost sm"><CalendarDays size={14} />Book meeting</Link><Btn size="sm" onClick={() => setPay(c)}>Pay fee</Btn></span>}</div>
+            {open && <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}><Link to="/user/appointments" className="btn ghost sm"><CalendarDays size={14} />Book meeting</Link>{rateBtn}<Btn size="sm" onClick={() => setPay(c)}>Pay fee</Btn></span>}</div>
           <div className="req-sum"><b>Your request:</b> {c.problem}<div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Shared with consent: {c.shared?.length ? c.shared.join(', ') : 'nothing yet'}</div></div>
           {open ? <>
             <div style={{ flex: 1, padding: 18, display: 'grid', gap: 8, alignContent: 'start' }} role="log" aria-live="polite" aria-label={`Conversation with ${c.lawyer.name}`}>{c.thread.map((m, i) => <div key={i} className={`bubble ${m.w === 'U' ? 'me' : ''}`}>{m.file && <button type="button" className="bubble-file" onClick={() => download(m)} title="Download"><FileText size={13} />{m.file}<Lock size={11} aria-label="private" /></button>}{m.t}</div>)}</div>
@@ -54,10 +57,17 @@ export function Messages() {
               <Lock size={28} color="var(--gold)" />
               <h3>{c.status === 'Declined' ? `${c.lawyer.name} declined this request` : c.status === 'Closed' ? 'This consultation is closed' : `Chat opens after ${c.lawyer.name} accepts`}</h3>
               <p className="muted">{c.status === 'Declined' ? (c.reason || 'You can ask another verified lawyer.') : c.status === 'Closed' ? 'You can send a new request from Find a Lawyer.' : 'The lawyer can see only your request and the items you agreed to share. You can send messages and share documents here once the request is accepted.'}</p>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{c.status === 'Pending' && <Btn onClick={async () => { try { await cancel(c.id); toast('Request cancelled', 'info') } catch { /* shown */ } }}>Cancel request</Btn>}</div>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{c.status === 'Pending' && <Btn onClick={async () => { try { await cancel(c.id); toast('Request cancelled', 'info') } catch { /* shown */ } }}>Cancel request</Btn>}{rateBtn}</div>
             </div>}
         </div>
       </div>}
+      <Modal open={!!rate} onClose={() => setRate(null)} label="Rate this lawyer">
+        {rate && <><h3>Rate {rate.lawyer.name}</h3>
+          <p className="muted sub" style={{ marginBottom: 12 }}>Your rating and comment appear on the lawyer’s profile without your name. You can review each consultation once.</p>
+          <Field label="Rating"><select className="select" value={stars} onChange={e => setStars(+e.target.value)}>{[[5, 'Excellent'], [4, 'Good'], [3, 'Average'], [2, 'Poor'], [1, 'Very poor']].map(([n, l]) => <option key={n} value={n}>{n} – {l}</option>)}</select></Field>
+          <Field label="Comment (optional)"><textarea className="input" rows={4} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></Field>
+          <div className="m-actions"><Btn onClick={() => setRate(null)}>Cancel</Btn><Btn variant="primary" onClick={saveReview}>Save review</Btn></div></>}
+      </Modal>
       <Modal open={!!pay} onClose={() => setPay(null)} label="Pay the consultation fee">
         {pay && <><h3>Pay the consultation fee</h3>
           <p className="muted sub" style={{ marginBottom: 12 }}>Fee set by {pay.lawyer.name}: <b>Rs {pay.lawyer.consult?.toLocaleString('en-PK')}</b>. You will pay on the provider’s own page; card numbers and PINs are never entered here.</p>
