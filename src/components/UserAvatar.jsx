@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 
 /* Avatar for the signed-in citizen. Shows the photo chosen on the Profile page (saved on this device),
    otherwise a generic illustrated drawing (not a photo of a real person). */
-export const PHOTO_KEY = 'ala-photo'
-const read = () => { try { return localStorage.getItem(PHOTO_KEY) } catch { return null } }
-export function savePhoto(dataUrl) {
-  try { dataUrl ? localStorage.setItem(PHOTO_KEY, dataUrl) : localStorage.removeItem(PHOTO_KEY) } catch { /* storage full or unavailable */ }
-  window.dispatchEvent(new Event(PHOTO_KEY))
+const EVT = 'ala-photo'
+const keyOf = userId => `ala-photo-${userId}`          // per account: another person on this computer never sees it
+export const readPhoto = userId => { try { return localStorage.getItem(keyOf(userId)) } catch { return null } }
+// false when the browser could not store it
+export function savePhoto(userId, dataUrl) {
+  try { dataUrl ? localStorage.setItem(keyOf(userId), dataUrl) : localStorage.removeItem(keyOf(userId)) } catch { return false }
+  window.dispatchEvent(new Event(EVT)); return true
 }
 
-export default function UserAvatar({ size = 40 }) {
-  const [photo, setPhoto] = useState(read)
-  useEffect(() => { const h = () => setPhoto(read()); window.addEventListener(PHOTO_KEY, h); return () => window.removeEventListener(PHOTO_KEY, h) }, [])
+export default function UserAvatar({ userId, size = 40 }) {
+  const [photo, setPhoto] = useState(() => readPhoto(userId))
+  useEffect(() => { const h = () => setPhoto(readPhoto(userId)); h(); window.addEventListener(EVT, h); return () => window.removeEventListener(EVT, h) }, [userId])
   if (photo) return <img src={photo} alt="" width={size} height={size} style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0, width: size, height: size }} />
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" style={{ borderRadius: '50%', flexShrink: 0 }}>

@@ -86,7 +86,7 @@ npm run dev
 
 Open http://localhost:5173. Interactive API docs: http://127.0.0.1:8000/api/docs (hidden in production).
 
-The Vite dev server (and `npm run preview`) forwards `/api` to port 8000, so the browser sees one origin. If the backend is not running, the front end falls back to demo mode with mock data, exactly as before.
+The Vite dev server (and `npm run preview`) forwards `/api` to port 8000, so the browser sees one origin. If the backend is not running, the front end says that the service is not available.
 
 ## 7. Collections, indexes and connectivity
 
@@ -116,15 +116,6 @@ Browser end-to-end test on the real API (backend + `npm run dev` running; needs 
 
 ```powershell
 $env:CHROME_PATH='C:\Program Files\Google\Chrome\Application\chrome.exe'; python qa\qa_api_integration.py http://localhost:5173
-```
-
-The older QA suites test the demo mode. Build a demo-only copy for them so no API call is made:
-
-```powershell
-$env:VITE_API_MODE='demo'; npx vite build --outDir dist-demo; npx vite preview --outDir dist-demo --port 4173
-```
-```powershell
-$env:CHROME_PATH='C:\Program Files\Google\Chrome\Application\chrome.exe'; python qa\qa_citizen.py http://localhost:4173; python qa\qa_portals.py http://localhost:4173
 ```
 
 ## 8. Back up and restore

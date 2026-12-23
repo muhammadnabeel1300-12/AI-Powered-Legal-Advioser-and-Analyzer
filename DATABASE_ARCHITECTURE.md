@@ -19,9 +19,9 @@ Uploaded files → backend/uploads/  (only metadata and a random storage key are
 
 - **Database name:** `pakistan_legal_advisor`. Tests use `pakistan_legal_advisor_test`, which the tests create and drop.
 - **Backend:** Python FastAPI + PyMongo. The project had no backend in this folder; the team's other backend (`D:\project\insaaf-platform\api`) is FastAPI too, so the same stack, security style (bcrypt, JWT) and layout were kept.
-- **Front end:** unchanged design. `src/lib/api.js` talks to the API. If the API is not running, the app falls back to its old demo mode with mock data, so the prototype still works on its own.
+- **Front end:** unchanged design. `src/lib/api.js` talks to the API. If the API is not running, the app says that the service is not available. There is no demo copy.
 
-## 2. Collections (21)
+## 2. Collections (25)
 
 | Group | Collection | Purpose |
 |---|---|---|

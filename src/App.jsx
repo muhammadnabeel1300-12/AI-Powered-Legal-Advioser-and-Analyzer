@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import Shell from './components/Shell'
 import { PageSkeleton } from './components/ui'
 const Login = lazy(() => import('./pages/auth/Auth').then(m => ({ default: m.Login })))
+const AdminLogin = lazy(() => import('./pages/auth/Auth').then(m => ({ default: m.AdminLogin })))
 const Register = lazy(() => import('./pages/auth/Auth').then(m => ({ default: m.Register })))
 const Forgot = lazy(() => import('./pages/auth/Auth').then(m => ({ default: m.Forgot })))
 const Welcome = lazy(() => import('./pages/auth/Auth').then(m => ({ default: m.Welcome })))
@@ -57,11 +58,11 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Welcome />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/login/:role" element={<Login />} />
+      <Route path="/login/:role" element={<Navigate to="/login" replace />} />
+      <Route path="/admin/login" element={<AdminLogin />} />
       <Route path="/register" element={<Register />} />
       <Route path="/register/:role" element={<Register />} />
       <Route path="/forgot-password" element={<Forgot />} />
-
 
       <Route path="/admin" element={<Shell portal="admin" />}>
         <Route index element={<Navigate to="dashboard" replace />} />

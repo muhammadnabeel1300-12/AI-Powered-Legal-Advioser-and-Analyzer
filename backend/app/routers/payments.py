@@ -10,13 +10,14 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from ..config import settings
 from ..db import get_db
 from ..deps import citizen, current_user, require_permission
-from ..schema import PAY_PROVIDERS
+from ..schema import PAY_PROVIDERS, PAY_STATUS, SUB_STATUS
 from ..services.activity import audit
-from ..utils import Page, found, now, oid, out, paged
+from ..utils import Page, found, now, oid, one_of, out, paged
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
 
@@ -58,7 +59,10 @@ def create_payment(body: PaymentIn, user: dict = Depends(citizen), db: Database 
            "serviceRef": {"type": svc_type, "id": svc["_id"]}, "amountMinor": amount, "currency": "PKR", "provider": body.provider,
            "providerTxnId": None, "status": "initiated", "statusHistory": [{"status": "initiated", "at": t, "source": "user", "note": None}],
            "refunds": [], "failureReason": None, "paidAt": None, "createdAt": t, "updatedAt": t}
-    doc["_id"] = db.payments.insert_one(doc).inserted_id
+    try:
+        doc["_id"] = db.payments.insert_one(doc).inserted_id
+    except DuplicateKeyError:
+        raise HTTPException(409, "A payment for this already exists")
     audit(db, user, "payment.initiate", "payment", "payment", doc["reference"], {"provider": body.provider, "amountMinor": amount})
     nxt = {"action": "redirect", "provider": body.provider} if settings.payment_provider else \
           {"action": "gateway_not_configured", "message": "Online payment is not connected yet. No money was taken."}
@@ -76,7 +80,7 @@ def list_payments(p: Page = Depends(), status: str | None = None, user: dict = D
         q = {}
     else:
         raise HTTPException(403, "Your admin account does not have permission for this action. Ask the Super Admin.")
-    if status:
+    if one_of(status, PAY_STATUS):
         q["status"] = status
     rows = list(db.payments.find(q).sort("createdAt", -1).skip(p.skip).limit(p.limit))
     names = {u["_id"]: u["fullName"] for u in db.users.find({"_id": {"$in": [r["payerId"] for r in rows]}}, {"fullName": 1})}
@@ -127,5 +131,5 @@ def my_subscription(user: dict = Depends(current_user), db: Database = Depends(g
 @router.get("/subscriptions", tags=["subscriptions"])
 def all_subscriptions(p: Page = Depends(), status: str | None = Query(None), _: dict = Depends(require_permission("payments.view")),
                       db: Database = Depends(get_db)):
-    q = {"status": status} if status else {}
+    q = {"status": status} if one_of(status, SUB_STATUS) else {}
     return paged(db.subscriptions.find(q).sort("createdAt", -1).skip(p.skip).limit(p.limit), db.subscriptions.count_documents(q), p)

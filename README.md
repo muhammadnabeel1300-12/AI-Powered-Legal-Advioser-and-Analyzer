@@ -34,37 +34,16 @@ A web platform that helps people in Pakistan understand **property** and **famil
 - The **legal knowledge base is empty** until verified Acts are ingested.
 - **No payment gateway is connected.** Payments are recorded as "initiated" and are never marked paid without the provider's confirmation.
 
-## Two ways to run it
+## Run it on your computer
 
-The front end checks whether the API answers at `/api/health`:
-
-- **API mode** (backend running): real accounts and data in MongoDB. Pages show only what is in the database, or an empty state.
-- **Demo mode** (no backend): a self-contained prototype with sample data kept in the browser (localStorage). Handy for a quick look.
+The front end always works on the real API and MongoDB. Pages show what is in the database, or an empty state. If the API is not running, the app says that the service is not available.
 
 ### Requirements
 
 - Node.js 20 or newer: https://nodejs.org
-- For API mode: Python 3.12 and MongoDB Community Server running on `127.0.0.1:27017`. See [MONGODB_SETUP.md](MONGODB_SETUP.md).
+- Python 3.12 and MongoDB Community Server running on `127.0.0.1:27017`. See [MONGODB_SETUP.md](MONGODB_SETUP.md).
 
-### Demo mode only
-
-```
-npm install
-npm run dev
-```
-
-On Windows you can double-click `start-windows.bat` instead. Open http://localhost:5173, then use **Try a demo account** under the login card:
-
-| Portal | Email | Password |
-|---|---|---|
-| Citizen | ali@example.com | Citizen@123 |
-| Lawyer | sana@example.com | Lawyer@123 |
-| Super Admin | admin@example.com | Admin@123 |
-| Permissioned Admin | maryam@example.com | Admin@123 |
-
-These are demo-only accounts with fictional data.
-
-### API mode (FastAPI + MongoDB)
+### Start
 
 First time only:
 
@@ -85,9 +64,9 @@ npm run dev              (in the project folder; http://localhost:5173 forwards 
 
 API documentation: http://127.0.0.1:8000/api/docs.
 
-Citizens and lawyers sign up from the app. A lawyer appears in Find a Lawyer only after an administrator approves them.
+Citizens and lawyers sign up from the app. Administrators have no sign-up and use their own page, `/admin/login`. A lawyer appears in Find a Lawyer only after an administrator approves them.
 
-Optional, for development only: `backend\.venv\Scripts\python -m scripts.seed_dev` loads the fictional demo accounts listed above into the database.
+Optional, for development only: `backend\.venv\Scripts\python -m scripts.seed_dev` loads fictional demo accounts into the database (listed in MONGODB_SETUP.md).
 
 ### Useful backend scripts
 
@@ -106,8 +85,8 @@ Run from `backend/` with `.venv\Scripts\python -m scripts.<name>`:
 ```
 src/                React front end (pages for the citizen, lawyer and admin portals)
   components/       shared UI, session and data providers
-  lib/api.js        API client (API mode) with demo-mode fallback
-  data/             sample data used only in demo mode
+  lib/api.js        API client
+  data/             menus and fixed lists (mock.js is the old prototype data and is not used)
 backend/            FastAPI + MongoDB API
   app/routers/      endpoints (auth, cases, conversations, documents, AI, admin, ...)
   scripts/          setup, admin, backup and QA helpers
@@ -119,20 +98,21 @@ qa/                 Playwright browser tests
 
 | Test | What it covers | How to run |
 |---|---|---|
-| `backend/tests` | 46 API and database tests, run on a separate test database | `cd backend` then `.venv\Scripts\python -m pytest` |
+| `backend/tests` | 85 API, database, hosting and knowledge base tests, run on a separate test database | `cd backend` then `.venv\Scripts\python -m pytest` |
 | `qa/qa_api_integration.py` | 33 browser checks on the real API. Creates its own `qa.*@example.com` accounts and removes them afterwards, so it works on an empty database | Backend + `npm run dev`, then `python qa/qa_api_integration.py` |
 | `qa/qa_accounts.py` | 13 checks of account creation through the web forms: citizen sign-up, login by email and mobile, 4-step lawyer registration with code and licence upload, forgot password. Removes its accounts afterwards | Backend + `npm run dev`, then `python qa/qa_accounts.py` |
-| `qa/qa_citizen.py` | 128 demo-mode tests for the citizen portal (functional, HCI, WCAG 2.1 AA, keyboard, responsive) | See below |
-| `qa/qa_portals.py` | 118 demo-mode tests for the lawyer and admin portals, admin roles and the link between portals | See below |
+| `qa/qa_flows.py` | 18 main flows in a browser: sign-up, login by role, case, upload, lawyer approval, consultation, chat, private notes | See the top of the file. Use a throwaway database |
+| `qa/qa_pages.py` | Opens all 40 portal pages and reports browser and API errors | After `qa_flows.py` |
 
-The browser tests use Python Playwright. Set `CHROME_PATH` to your Chrome executable. For the two demo-mode suites, build and serve a demo-only copy first:
-
-```
-$env:VITE_API_MODE='demo'; npx vite build --outDir dist-demo; npx vite preview --outDir dist-demo --port 4173
-python qa/qa_citizen.py http://localhost:4173
-```
+The browser tests use Python Playwright. Set `CHROME_PATH` to your Chrome executable. `qa_citizen.py` and `qa_portals.py` test the old demo prototype and no longer apply. `qa_api_integration.py` and `qa_accounts.py` were written before the pages changed and have not been rerun since.
 
 Sign-ups are rate-limited to 10 per 10 minutes, so wait about 10 minutes between runs of `qa_api_integration.py`.
+
+## Put it online
+
+- `render.yaml`: the API on Render. Type `MONGODB_URI`, `CORS_ORIGINS` and the first administrator in the Render dashboard, never in the file.
+- `vercel.json`: the front end on Vercel. It forwards `/api` to the API host, so replace `REPLACE-WITH-RENDER-HOST` with the Render address first.
+- Uploaded files are stored inside MongoDB (`STORAGE_PROVIDER=gridfs`), because Render's free plan wipes its disk.
 
 ## Documentation
 

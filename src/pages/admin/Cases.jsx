@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
-import { Eye, ArrowLeft, FileText, ShieldCheck } from 'lucide-react'
-import { PageHeader, Status, useTable, SearchBox, Th, Pager, RowAction, Avatar, Badge, Empty, PageSkeleton } from '../../components/ui'
+import { Eye, ArrowLeft } from 'lucide-react'
+import { PageHeader, Status, useTable, SearchBox, Th, Pager, RowAction, Badge, Empty, PageSkeleton } from '../../components/ui'
 import { useCases, caseFromApi } from '../user/Cases'
 import { api } from '../../lib/api'
-import { CASES, CASE_STAGES, AUDIT } from '../../data/mock'
+import { CASE_STAGES, STAGE_KEY } from '../../data/constants'
 
 export function StageBar({ idx }) {
   return (
@@ -19,12 +19,13 @@ export function StageBar({ idx }) {
 export function AdminCases() {
   const [cat, setCat] = useState('All'); const [st, setSt] = useState('All')
   const nav = useNavigate()
-  const { list, loading, apiMode } = useCases()   // API mode: every case in MongoDB (needs cases.view); demo: sample cases
-  const rows = (apiMode ? list : CASES).filter(c => (cat === 'All' || c.cat === cat) && (st === 'All' || c.status === st))
+  const { list, loading, error } = useCases()   // every case in MongoDB (needs cases.view)
+  const rows = list.filter(c => (cat === 'All' || c.cat === cat) && (st === 'All' || c.status === st))
   const t = useTable(rows, { searchKeys: ['id', 'title', 'user'], pageSize: 7 })
   return (
     <>
       <PageHeader eyebrow="Operations" title="Legal Cases" desc="Monitor every case across the platform. Admins see metadata for moderation, not private case contents." />
+      {error && <div className="callout danger" role="alert" style={{ marginBottom: 14 }}>{error}</div>}
       <div className="tbl-wrap">
         <div className="tbl-bar"><SearchBox value={t.q} onChange={t.setQ} placeholder="Search by case ID or title" />
           <select className="select" style={{ width: 170 }} value={cat} onChange={e => setCat(e.target.value)} aria-label="Category"><option>All</option><option>Property Disputes</option><option>Family Law</option></select>
@@ -42,11 +43,10 @@ export function AdminCases() {
 
 export function AdminCaseDetail() {
   const { id } = useParams()
-  const { apiMode } = useCases()
   const [live, setLive] = useState(null); const [err, setErr] = useState('')
-  useEffect(() => { if (apiMode) api.get(`/cases/${id}`).then(r => setLive(caseFromApi(r))).catch(e => setErr(e.message)) }, [apiMode, id])
-  if (apiMode && !live) return err ? <div className="card"><Empty kind="folder" title="Case not found" text={err} action={<Link to="/admin/cases" className="btn primary">All cases</Link>} /></div> : <PageSkeleton />
-  const c = apiMode ? live : (CASES.find(x => x.id === id) || CASES[0])
+  useEffect(() => { api.get(`/cases/${id}`).then(r => setLive(caseFromApi(r))).catch(e => setErr(e.message)) }, [id])
+  if (!live) return err ? <div className="card"><Empty kind="folder" title="Case not found" text={err} action={<Link to="/admin/cases" className="btn primary">All cases</Link>} /></div> : <PageSkeleton />
+  const c = live
   return (
     <>
       <Link to="/admin/cases" className="muted" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 700, fontSize: 13, marginBottom: 14 }}><ArrowLeft size={14} />All cases</Link>
@@ -55,14 +55,11 @@ export function AdminCaseDetail() {
       <div className="grid g-8-4">
         <div style={{ display: 'grid', gap: 18 }}>
           <div className="card"><h3>Case overview</h3><div className="card-sub">Summary shared for moderation purposes</div>
-            <p className="sub" style={{ lineHeight: 1.7 }}>The citizen reports a dispute concerning “{c.title.toLowerCase()}”. Facts were collected through AI follow-up questions and a short case summary was generated. Detailed documents are visible only to the owner and consented lawyers.</p>
-            <div className="divider" /><dl className="kv"><dt>Citizen</dt><dd>{c.user}</dd><dt>Assigned lawyer</dt><dd>{c.lawyer}</dd><dt>Submitted</dt><dd>{c.date}</dd>{!apiMode && <><dt>Documents</dt><dd>3 files (contents hidden)</dd></>}</dl></div>
-          {!apiMode && <div className="card"><h3 style={{ marginBottom: 12 }}>Documents</h3>{['Rent agreement.pdf', 'Notice photo.jpg', 'Receipts.pdf'].map(d => <div className="list-row" key={d}><span className="ico"><FileText size={16} /></span><div className="grow"><b>{d}</b><span className="s">Metadata only</span></div><Badge icon={ShieldCheck} tone="gold">Private</Badge></div>)}</div>}
+            <p className="sub" style={{ lineHeight: 1.7 }}>What the citizen wrote and the documents are private. Only the owner and the lawyer they agreed to share with can read them.</p>
+            <div className="divider" /><dl className="kv"><dt>Citizen</dt><dd>{c.user}</dd><dt>Assigned lawyer</dt><dd>{c.lawyer}</dd><dt>Submitted</dt><dd>{c.date}</dd></dl></div>
         </div>
         <div style={{ display: 'grid', gap: 18, alignSelf: 'start' }}>
-          <div className="card"><h3 style={{ marginBottom: 12 }}>Activity timeline</h3><div className="tl-list">{apiMode ? c.history.map((h, i) => <div key={i} className={`tl-item done ${i === c.history.length - 1 ? 'now' : ''}`}><div className="pt" /><b>{CASE_STAGES[Math.max(0, ['submitted', 'under_review', 'lawyer_assigned', 'in_progress', 'resolved', 'closed'].indexOf(h.status))] || h.status}</b><span>{new Date(h.at).toLocaleDateString('en-GB')}</span></div>)
-            : CASE_STAGES.slice(0, c.stageIdx + 1).map((s, i) => <div key={s} className={`tl-item done ${i === c.stageIdx ? 'now' : ''}`}><div className="pt" /><b>{s}</b><span>{c.date}</span></div>)}</div></div>
-          {!apiMode && <div className="card"><h3 style={{ marginBottom: 10 }}>Audit trail</h3>{AUDIT.slice(0, 3).map((a, i) => <div className="list-row" key={i}><div className="grow"><b style={{ fontSize: 12.5 }}>{a[1]}</b><span className="s">{a[0]} · {a[3]}</span></div></div>)}</div>}
+          <div className="card"><h3 style={{ marginBottom: 12 }}>Activity timeline</h3><div className="tl-list">{c.history.map((h, i) => <div key={i} className={`tl-item done ${i === c.history.length - 1 ? 'now' : ''}`}><div className="pt" /><b>{CASE_STAGES[STAGE_KEY.indexOf(h.status)] || h.status}</b><span>{new Date(h.at).toLocaleDateString('en-GB')}</span></div>)}</div></div>
         </div>
       </div>
     </>

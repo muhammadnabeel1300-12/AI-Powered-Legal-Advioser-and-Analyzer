@@ -11,7 +11,7 @@ from app.utils import now
 
 def test_connectivity(db):
     info = ping()
-    assert info["ok"] and info["database"] == "pakistan_legal_advisor_test"
+    assert info["ok"] and info["database"] == db.name
 
 
 def test_every_collection_exists_with_validator(db):

@@ -134,8 +134,17 @@ Indexes: `uniq_hash`, `user_purpose`, `ttl_expire` (MongoDB deletes the document
 ## counters
 `_id` (sequence name, e.g. `case`), seq (int/long).
 
+## case_notes
+A lawyer's private notes on an assigned case. Never shown to the citizen. Index: `case_lawyer_recent`.
+
+## legal_sources
+Register of laws: title, type (Act, Ordinance, Rules, Judgment), year, legalArea, officialUrl, status (awaiting_review, verified, retired). Citizens see verified ones only. Indexes: `uniq_title_year`, `library`.
+
+## legal_sections
+Text of a source split into sections, for the planned AI pipeline. Empty until indexing is built. Indexes: `uniq_section_chunk`, `text_search`.
+
 ## Index count
-68 indexes in total (21 of them are the default `_id` index). Each index exists because a screen or a rule uses it; there are no speculative indexes. Check them with:
+81 indexes in total (25 of them are the default `_id` index). Each index exists because a screen or a rule uses it; there are no speculative indexes. Check them with:
 
 ```
 cd backend

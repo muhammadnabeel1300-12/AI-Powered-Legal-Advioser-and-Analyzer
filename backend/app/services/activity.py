@@ -18,6 +18,8 @@ def audit(db: Database, actor: dict | None, action: str, category: str, target_t
 
 
 def notify(db: Database, recipient_id: ObjectId, category: str, title: str, body: str | None = None, link: str | None = None):
+    if db.users.find_one({"_id": recipient_id, "mutedCategories": category}, {"_id": 1}):
+        return                      # the person switched this category off in Settings
     db.notifications.insert_one({"recipientId": recipient_id, "category": category, "title": title[:160],
                                  "body": (body or "")[:1000] or None, "link": link, "readAt": None, "createdAt": now()})
 

@@ -32,13 +32,15 @@ def check_password(pw: str, hashed: str | None) -> bool:
 DUMMY_HASH = bcrypt.hashpw(b"not-a-real-password", bcrypt.gensalt(BCRYPT_ROUNDS)).decode()
 
 
-def make_access_token(user: dict, admin_role: str | None = None) -> tuple[str, int]:
+def make_access_token(user: dict, admin_role: str | None = None, session: str | None = None) -> tuple[str, int]:
     ttl = settings.access_token_minutes * 60
     now = datetime.now(timezone.utc)
     claims = {"sub": str(user["_id"]), "role": user["role"], "tv": user["security"]["tokenVersion"],
               "iat": now, "exp": now + timedelta(seconds=ttl), "iss": settings.jwt_issuer, "typ": "access"}
     if admin_role:
         claims["adm"] = admin_role
+    if session:
+        claims["sid"] = session           # the refresh-token family, so logging out also ends this access token
     return jwt.encode(claims, settings.jwt_secret, "HS256"), ttl
 
 
@@ -79,11 +81,21 @@ def password_problem(pw: str) -> str | None:
 _hits: dict[str, deque] = defaultdict(deque)
 
 
+def client_ip(request: Request) -> str | None:
+    """The visitor's address. Behind proxies it is the entry our own proxies added, counted from the right."""
+    hops = settings.trusted_proxy_hops
+    if hops > 0:
+        chain = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+        if chain:
+            return chain[-min(hops, len(chain))][:64]
+    return request.client.host if request.client else None
+
+
 def rate_limit(bucket: str, limit: int, seconds: int):
     def check(request: Request):
         if settings.app_env == "test":
             return
-        key = f"{bucket}:{request.client.host if request.client else '-'}"
+        key = f"{bucket}:{client_ip(request) or '-'}"
         q, t = _hits[key], time.monotonic()
         while q and t - q[0] > seconds:
             q.popleft()

@@ -6,7 +6,8 @@ from pymongo.database import Database
 
 from .db import get_db
 from .schema import ALL_PERMISSIONS, SUPER_ONLY
-from .security import read_access_token
+from .security import client_ip, read_access_token
+from .services.platform import platform
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -22,6 +23,10 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer), d
         raise HTTPException(401, "Your session has ended. Please log in again")
     if not user or user["status"] != "active" or data.get("tv") != user["security"]["tokenVersion"]:
         raise HTTPException(401, "Your session has ended. Please log in again")
+    if data.get("sid") and db.auth_tokens.find_one({"familyId": data["sid"], "revokedAt": {"$ne": None}}, {"_id": 1}):
+        raise HTTPException(401, "Your session has ended. Please log in again")          # logged out
+    if user["role"] != "admin" and platform(db)["maintenance"]:
+        raise HTTPException(503, "The platform is under maintenance. Please try again later.")
     user["permissions"] = effective_permissions(db, user)
     return user
 
@@ -83,5 +88,13 @@ def verified_lawyer(lp: dict = Depends(lawyer_profile)) -> dict:
     return lp
 
 
+def must_be_approved(db: Database, user: dict) -> None:
+    """Lawyers act for clients only while an administrator's approval stands (not pending, rejected or suspended)."""
+    if user["role"] == "lawyer":
+        lp = db.lawyers.find_one({"userId": user["_id"]}, {"verificationStatus": 1})
+        if not lp or lp["verificationStatus"] != "approved":
+            raise HTTPException(403, "An administrator must verify your account first")
+
+
 def client_info(request: Request) -> dict:
-    return {"ip": request.client.host if request.client else None, "userAgent": (request.headers.get("user-agent") or "")[:300] or None}
+    return {"ip": client_ip(request), "userAgent": (request.headers.get("user-agent") or "")[:300] or None}

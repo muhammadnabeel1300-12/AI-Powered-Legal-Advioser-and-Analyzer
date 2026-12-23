@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { ResponsiveContainer, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { UserPlus, Sparkles, BadgeCheck, FilePlus2 } from 'lucide-react'
 import { PageHeader, Seg, ChartTip, Legend, Btn, useToast, PageSkeleton } from '../../components/ui'
-import * as mock from '../../data/mock'
 import { useOverview } from '../../components/overview'
 import { ago } from '../../lib/api'
 
@@ -36,19 +35,18 @@ export default function AdminAnalytics() {
   const icons = { user: UserPlus, ai: Sparkles, verify: BadgeCheck, case: FilePlus2 }
   const ov = useOverview(); const d = ov.data
   if (ov.loading) return <PageSkeleton />
-  // API mode: real figures from MongoDB (zeros on an empty database). Demo mode: the prototype's sample figures.
-  const growth = ov.apiMode ? (d?.growth || { Daily: [], Weekly: [], Monthly: [], Yearly: [] }) : mock.growth
-  const categories = ov.apiMode ? (d?.categories || []) : mock.categories
-  const consults = ov.apiMode ? (d?.monthly || []) : mock.consults
-  const usersVsLawyers = ov.apiMode ? (d?.monthly || []) : mock.usersVsLawyers
+  // real figures from MongoDB (zeros on an empty database)
+  const growth = d?.growth || { Daily: [], Weekly: [], Monthly: [], Yearly: [] }
+  const categories = d?.categories || []
+  const consults = d?.monthly || []
+  const usersVsLawyers = d?.monthly || []
   const KIND = a => /lawyer|verif/.test(a) ? 'verify' : /case/.test(a) ? 'case' : /ai|analys/.test(a) ? 'ai' : 'user'
-  const activity = ov.apiMode ? (d?.activity || []).map(a => ({ k: KIND(a.action), t: a.action.replace(/[._]/g, ' ').replace(/^\w/, c => c.toUpperCase()), d: a.actorName || 'System', time: ago(a.createdAt) })) : mock.activity
+  const activity = (d?.activity || []).map(a => ({ k: KIND(a.action), t: a.action.replace(/[._]/g, ' ').replace(/^\w/, c => c.toUpperCase()), d: a.actorName || 'System', time: ago(a.createdAt) }))
   return (
     <>
       <PageHeader eyebrow="Intelligence" title="Platform Analytics" desc="Understand growth, usage and the legal topics citizens need most.">
         <Seg options={['Daily', 'Weekly', 'Monthly', 'Yearly']} value={range} onChange={setRange} />
-        {!ov.apiMode && <Btn onClick={() => toast('Date range applied: last 12 months')}>Last 12 months</Btn>}
-      </PageHeader>
+              </PageHeader>
       <div className="grid g-8-4" style={{ marginBottom: 18 }}>
         <div className="card"><div className="card-head"><div><h3>User growth</h3><div className="card-sub">Registrations with previous-period comparison</div></div><Legend items={[['var(--c1)', 'Current'], ['var(--c2)', 'Previous']]} /></div>
           <ResponsiveContainer width="100%" height={280}><LineChart data={growth[range]} margin={{ left: -18, top: 8 }}><CartesianGrid stroke="var(--line-2)" vertical={false} /><XAxis dataKey="name" {...ax} /><YAxis {...ax} /><Tooltip content={<ChartTip />} />

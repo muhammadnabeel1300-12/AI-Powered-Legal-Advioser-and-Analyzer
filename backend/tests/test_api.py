@@ -28,8 +28,8 @@ def world(api, db):
         w[key + "_profile"] = api.get("/api/lawyers/me", headers=w[key]).json()["id"]
     make_admin(db, "super@example.com", "super_admin")
     make_admin(db, "limited@example.com", "admin", ["lawyers.view", "audit.view"])
-    w["super"] = login(api, "super@example.com")
-    w["limited"] = login(api, "limited@example.com")
+    w["super"] = login(api, "super@example.com", admin=True)
+    w["limited"] = login(api, "limited@example.com", admin=True)
     r = api.post(f"/api/admin/lawyers/{w['law_profile']}/decision", json={"decision": "approved"}, headers=w["super"])
     assert r.status_code == 200, r.text
     return w
@@ -134,7 +134,7 @@ def test_super_admin_cannot_grant_super_rights(api, world):
     r = api.post("/api/admin/admins", json={"fullName": "New Admin", "email": "new.admin@example.com", "password": PW, "permissions": ["users.view"]},
                  headers=world["super"])
     assert r.status_code == 201 and r.json()["roleCode"] == "admin"
-    h = login(api, "new.admin@example.com")
+    h = login(api, "new.admin@example.com", admin=True)
     assert api.get("/api/admin/users", headers=h).status_code == 200
     # turning the admin off ends their session at once
     assert api.patch(f"/api/admin/admins/{r.json()['id']}", json={"status": "inactive"}, headers=world["super"]).status_code == 200

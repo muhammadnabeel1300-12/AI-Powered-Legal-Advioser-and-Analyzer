@@ -141,3 +141,11 @@ Password rule: 8–128 characters with upper and lower case, a number and a symb
 | GET | /admin/audit-logs | audit.view | platform audit log (sign-in records excluded) |
 | GET | /admin/activity | S | every administrator action, sign-ins included |
 | POST | /admin/announcements | settings.edit | `audience (all/citizen/lawyer), title, body` → in-app notifications |
+| PATCH | /admin/lawyers/{id} | lawyers.verify | `specialization?, city?, languages?, consultationFee?` |
+| GET, POST | /admin/kb/sources | kb.view / kb.add | `title, type, year, legalArea, officialUrl` (https) |
+| POST | /admin/kb/sources/{id}/status | kb.verify / kb.retire | `verified` or `retired` |
+
+## Laws and case notes
+| GET /laws | signed in | verified sources only, `area?` |
+|---|---|---|
+| GET, POST /cases/{ref}/notes | L (assigned) | private notes, never shown to the citizen |

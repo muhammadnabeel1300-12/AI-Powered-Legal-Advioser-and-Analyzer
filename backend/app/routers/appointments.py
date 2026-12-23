@@ -7,10 +7,10 @@ from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
 from ..db import get_db
-from ..deps import current_user
-from ..schema import APPT_MODE
+from ..deps import current_user, must_be_approved
+from ..schema import APPT_MODE, APPT_STATUS
 from ..services.activity import audit, notify
-from ..utils import Page, found, now, oid, out, paged
+from ..utils import Page, found, now, oid, one_of, out, paged
 
 router = APIRouter(prefix="/api/appointments", tags=["appointments"])
 
@@ -41,6 +41,7 @@ def _scope(db: Database, user: dict) -> dict:
 def book(body: AppointmentIn, user: dict = Depends(current_user), db: Database = Depends(get_db)):
     if body.mode not in APPT_MODE:
         raise HTTPException(422, "Mode must be online, in person or phone")
+    must_be_approved(db, user)
     conv = found(db.conversations.find_one({"_id": oid(body.conversationId, "Consultation"), "participants": user["_id"], "status": "accepted"}),
                  "Accepted consultation")
     when = body.scheduledAt if body.scheduledAt.tzinfo else body.scheduledAt.replace(tzinfo=timezone.utc)
@@ -61,7 +62,7 @@ def book(body: AppointmentIn, user: dict = Depends(current_user), db: Database =
         raise HTTPException(409, "The lawyer already has an appointment at this time. Choose another time.")
     other = conv["citizenId"] if by_lawyer else next(p for p in conv["participants"] if p != user["_id"])
     notify(db, other, "lawyer_responses" if by_lawyer else "requests", "Appointment " + ("scheduled" if by_lawyer else "requested"),
-           f"{when:%a %d %b %Y, %H:%M} UTC, {body.mode.replace('_', ' ')}", "/user/messages" if by_lawyer else "/lawyer/appointments")
+           f"{when:%a %d %b %Y, %H:%M} UTC, {body.mode.replace('_', ' ')}", "/user/appointments" if by_lawyer else "/lawyer/appointments")
     audit(db, user, "appointment.create", "appointment", "appointment", doc["_id"])
     return out(doc)
 
@@ -72,7 +73,7 @@ def list_appointments(p: Page = Depends(), frm: datetime | None = Query(None, al
     q = _scope(db, user)
     if frm or to:
         q["scheduledAt"] = {**({"$gte": frm} if frm else {}), **({"$lt": to} if to else {})}
-    if status:
+    if one_of(status, APPT_STATUS):
         q["status"] = status
     rows = list(db.appointments.aggregate([
         {"$match": q}, {"$sort": {"scheduledAt": 1}}, {"$skip": p.skip}, {"$limit": p.limit},
@@ -91,6 +92,8 @@ ALLOWED = {"requested": {"confirmed", "cancelled"}, "confirmed": {"completed", "
 @router.patch("/{appt_id}")
 def change_status(appt_id: str, body: StatusIn, user: dict = Depends(current_user), db: Database = Depends(get_db)):
     appt = found(db.appointments.find_one({"_id": oid(appt_id, "Appointment"), **_scope(db, user)}), "Appointment")
+    if body.status != "cancelled":
+        must_be_approved(db, user)
     if body.status not in ALLOWED.get(appt["status"], set()):
         raise HTTPException(409, f"An appointment that is {appt['status']} cannot become {body.status}")
     if user["role"] == "citizen" and body.status != "cancelled":
@@ -98,6 +101,12 @@ def change_status(appt_id: str, body: StatusIn, user: dict = Depends(current_use
     upd = {"status": body.status, "updatedAt": now()}
     if body.status == "cancelled":
         upd |= {"cancelledBy": user["_id"], "cancelReason": body.reason}
-    db.appointments.update_one({"_id": appt["_id"], "status": appt["status"]}, {"$set": upd})
+    if not db.appointments.update_one({"_id": appt["_id"], "status": appt["status"]}, {"$set": upd}).modified_count:
+        raise HTTPException(409, "The appointment was changed at the same moment. Reload the page and try again.")
+    lp = db.lawyers.find_one({"_id": appt["lawyerId"]}, {"userId": 1})
+    other = lp["userId"] if user["role"] == "citizen" else appt["citizenId"]
+    notify(db, other, "requests" if user["role"] == "citizen" else "lawyer_responses", f"Appointment {body.status.replace('_', ' ')}",
+           f"{appt['scheduledAt']:%a %d %b %Y, %H:%M} UTC" + (f". Reason: {body.reason}" if body.reason else ""),
+           "/lawyer/appointments" if user["role"] == "citizen" else "/user/appointments")
     audit(db, user, f"appointment.{body.status}", "appointment", "appointment", appt["_id"])
     return out(db.appointments.find_one({"_id": appt["_id"]}))

@@ -1,24 +1,17 @@
 import { useState, useRef, useEffect } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
-import UserAvatar, { savePhoto, PHOTO_KEY } from '../../components/UserAvatar'
+import UserAvatar, { savePhoto, readPhoto } from '../../components/UserAvatar'
 import { useConsults } from '../../components/consults'
-import { api, setAccessToken } from '../../lib/api'
+import { PasswordForm, NotificationPrefs, lastSignIn } from '../../components/account'
+import { api } from '../../lib/api'
+import { saveBlob, saveDocument } from '../../lib/files'
+import { checkFile, nameError, PK_MOBILE } from '../../lib/validate'
 import { useSession } from '../../components/session'
 import { FileText, Download, Trash2, Send, Camera, Paperclip, Lock, ShieldCheck, BadgeCheck, MapPin, Mail, Phone, CalendarDays, Pencil, Bot, FolderOpen, MessageSquare, Check, Circle } from 'lucide-react'
-import { PageHeader, Btn, Status, Badge, SearchBox, Confirm, useToast, Tabs, Field, Switch, Avatar, Empty, Modal, readPrefs, savePrefs, Pattern } from '../../components/ui'
-import { DOCS } from '../../data/mock'
-
-// error prevention: only the file formats and size the AI chat and lawyer chat accept
-export const ACCEPT = ['pdf', 'jpg', 'jpeg', 'png']
-export function checkFile(f) {
-  const ext = f.name.split('.').pop().toLowerCase()
-  if (!ACCEPT.includes(ext)) return `“${f.name}” is not supported. Upload a PDF, JPG or PNG file.`
-  if (f.size > 10 * 1048576) return `“${f.name}” is larger than 10 MB. Compress it or upload fewer pages.`
-  return null
-}
+import { PageHeader, Btn, Badge, useToast, PageSkeleton, Tabs, Field, Switch, Avatar, Empty, Modal, readPrefs, savePrefs, Pattern } from '../../components/ui'
 
 export function Messages() {
-  const { list, send, cancel, accept, live } = useConsults()
+  const { list, loading, send, cancel } = useConsults()
   const [params] = useSearchParams()
   const shown = list.filter(c => c.status !== 'Cancelled')
   const [sel, setSel] = useState(params.get('c') || shown[0]?.id)
@@ -41,26 +34,27 @@ export function Messages() {
     try { await send(c.id, { t: 'Shared a document privately', file: f.name, fileObj: f }) } catch { return }
     toast(`${f.name} shared privately with ${c.lawyer.name}`)
   }
+  const download = async m => { try { await saveDocument(m.docId, m.file) } catch (e) { toast(e.message, 'error') } }
   return (
     <>
       <PageHeader eyebrow="Lawyer consultations" title="Messages" desc="Each request you send to a lawyer appears here. Chat and document sharing open once the lawyer accepts." />
-      {shown.length === 0 ? <div className="card"><Empty kind="people" title="No consultations yet" text="Ask the AI assistant to recommend a lawyer, or send a request from Find a Lawyer." action={<Link to="/user/advisor" className="btn primary">Ask AI Assistant</Link>} /></div> :
+      {loading ? <PageSkeleton /> : shown.length === 0 ? <div className="card"><Empty kind="people" title="No consultations yet" text="Ask the AI assistant to recommend a lawyer, or send a request from Find a Lawyer." action={<Link to="/user/advisor" className="btn primary">Ask AI Assistant</Link>} /></div> :
       <div className="card msg-shell" style={{ padding: 0, display: 'grid', gridTemplateColumns: 'minmax(230px,300px) 1fr', minHeight: 480, overflow: 'hidden' }}>
         <div style={{ borderRight: "1px solid var(--line)" }} role="group" aria-label="Consultations">{shown.map(x => <button key={x.id} onClick={() => setSel(x.id)} aria-current={c.id === x.id ? "true" : undefined} className={`hist-item ${c.id === x.id ? 'on' : ''}`} style={{ display: 'flex', gap: 10, alignItems: 'center', borderRadius: 0, padding: 14 }}><Avatar name={x.lawyer.name} size={38} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ color: 'var(--text)', fontSize: 13.5 }}>{x.lawyer.name}</b><small style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>{x.thread.length ? x.thread[x.thread.length - 1].t : x.problem}</small></span><Badge tone={x.status === 'Accepted' ? 'success' : x.status === 'Declined' ? 'danger' : 'warning'}>{x.status}</Badge></button>)}</div>
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <div style={{ padding: 14, borderBottom: '1px solid var(--line)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.lawyer.name}</b><Badge tone={open ? 'success' : c.status === 'Declined' ? 'danger' : 'warning'}>{open ? 'Accepted' : c.status === 'Declined' ? 'Declined by the lawyer' : 'Waiting for the lawyer to accept'}</Badge><span className="muted" style={{ fontSize: 12 }}>via {c.source} · {c.id}</span>
-            {live && open && <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}><Link to="/user/appointments" className="btn ghost sm"><CalendarDays size={14} />Book meeting</Link><Btn size="sm" onClick={() => setPay(c)}>Pay fee</Btn></span>}</div>
+          <div style={{ padding: 14, borderBottom: '1px solid var(--line)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.lawyer.name}</b><Badge tone={open ? 'success' : c.status === 'Declined' ? 'danger' : 'warning'}>{open ? 'Accepted' : c.status === 'Declined' ? 'Declined by the lawyer' : c.status === 'Closed' ? 'Closed' : 'Waiting for the lawyer to accept'}</Badge><span className="muted" style={{ fontSize: 12 }}>via {c.source}{c.caseId ? ` · ${c.caseId}` : ''}</span>
+            {open && <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}><Link to="/user/appointments" className="btn ghost sm"><CalendarDays size={14} />Book meeting</Link><Btn size="sm" onClick={() => setPay(c)}>Pay fee</Btn></span>}</div>
           <div className="req-sum"><b>Your request:</b> {c.problem}<div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Shared with consent: {c.shared?.length ? c.shared.join(', ') : 'nothing yet'}</div></div>
           {open ? <>
-            <div style={{ flex: 1, padding: 18, display: 'grid', gap: 8, alignContent: 'start' }} role="log" aria-live="polite" aria-label={`Conversation with ${c.lawyer.name}`}>{c.thread.map((m, i) => <div key={i} className={`bubble ${m.w === 'U' ? 'me' : ''}`}>{m.file && <span className="bubble-file"><FileText size={13} />{m.file}<Lock size={11} aria-label="private" /></span>}{m.t}</div>)}</div>
+            <div style={{ flex: 1, padding: 18, display: 'grid', gap: 8, alignContent: 'start' }} role="log" aria-live="polite" aria-label={`Conversation with ${c.lawyer.name}`}>{c.thread.map((m, i) => <div key={i} className={`bubble ${m.w === 'U' ? 'me' : ''}`}>{m.file && <button type="button" className="bubble-file" onClick={() => download(m)} title="Download"><FileText size={13} />{m.file}<Lock size={11} aria-label="private" /></button>}{m.t}</div>)}</div>
             <div style={{ padding: 12, borderTop: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'center' }}>
               <label className="icon-btn" style={{ cursor: 'pointer' }} title="Share a document privately with this lawyer" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Share a document with {c.lawyer.name}</span><input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={e => { share(e.target.files[0]); e.target.value = '' }} /></label>
               <input className="input" placeholder="Write a message…" value={t} maxLength={1000} onChange={e => setT(e.target.value)} onKeyDown={e => e.key === 'Enter' && post()} aria-label={`Message to ${c.lawyer.name}`} /><Btn variant="primary" icon={Send} disabled={!t.trim()} onClick={post}>Send</Btn></div></>
           : <div className="locked">
               <Lock size={28} color="var(--gold)" />
-              <h3>{c.status === 'Declined' ? `${c.lawyer.name} declined this request` : `Chat opens after ${c.lawyer.name} accepts`}</h3>
-              <p className="muted">The lawyer can see only your request and the items you agreed to share. You can send messages and share documents here once the request is accepted.</p>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{(!live || c.status === 'Pending') && <Btn onClick={async () => { try { await cancel(c.id); toast('Request cancelled', 'info') } catch { /* shown */ } }}>Cancel request</Btn>}{!live && <Btn variant="ghost" onClick={() => accept(c.id)} title="Prototype only: simulates the lawyer accepting">Simulate lawyer accept (demo)</Btn>}</div>
+              <h3>{c.status === 'Declined' ? `${c.lawyer.name} declined this request` : c.status === 'Closed' ? 'This consultation is closed' : `Chat opens after ${c.lawyer.name} accepts`}</h3>
+              <p className="muted">{c.status === 'Declined' ? (c.reason || 'You can ask another verified lawyer.') : c.status === 'Closed' ? 'You can send a new request from Find a Lawyer.' : 'The lawyer can see only your request and the items you agreed to share. You can send messages and share documents here once the request is accepted.'}</p>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{c.status === 'Pending' && <Btn onClick={async () => { try { await cancel(c.id); toast('Request cancelled', 'info') } catch { /* shown */ } }}>Cancel request</Btn>}</div>
             </div>}
         </div>
       </div>}
@@ -82,60 +76,51 @@ export function UserSettings() {
   const TABS = ['Personal', 'Security', 'Notifications', 'Accessibility', 'Privacy']
   const [tab, setTab] = useState(TABS.includes(params.get('tab')) ? params.get('tab') : 'Personal')
   const session = useSession(); const me = session.user
-  const saved0 = me ? { name: me.fullName, phone: me.phone ? '0' + me.phone.slice(3, 6) + ' ' + me.phone.slice(6) : '', email: me.email, city: me.city || 'Islamabad', address: '', cnic: '', lang: me.preferredLanguage === 'ur' ? 'Urdu' : 'English' }
-    : { name: 'Muhammad Ali', phone: '0300 1234567', email: 'ali@example.com', city: 'Islamabad', address: 'House 12, Sector X', cnic: '', lang: 'English' }
-  const [saved, setSaved] = useState(saved0); const [p, setP] = useState(saved0); const [perr, setPerr] = useState({})
-  const [pw, setPw] = useState({ cur: '', nw: '', cf: '' }); const [pwErr, setPwErr] = useState({})
-  const [n, setN] = useState({ a: true, b: true, c: false }); const [del, setDel] = useState(false)
-  const [prefs, setPrefs] = useState(readPrefs()); const [third, setThird] = useState(false)
-  const [hasPhoto, setHasPhoto] = useState(() => { try { return !!localStorage.getItem(PHOTO_KEY) } catch { return false } })
+  const saved = { name: me.fullName, phone: me.phone ? `0${me.phone.slice(3, 6)} ${me.phone.slice(6)}` : '', city: me.city || '', lang: me.preferredLanguage === 'ur' ? 'Roman Urdu' : 'English' }
+  const [p, setP] = useState(saved); const [perr, setPerr] = useState({}); const [busy, setBusy] = useState(false)
+  const [del, setDel] = useState(false); const [delPw, setDelPw] = useState(''); const [delErr, setDelErr] = useState('')
+  const [prefs, setPrefs] = useState(readPrefs())
+  const [hasPhoto, setHasPhoto] = useState(() => !!readPhoto(me.id))
   const { list } = useConsults()
   const toast = useToast(); const nav = useNavigate(); const panel = useRef(null)
-  const [counts, setCounts] = useState(null)   // API mode: real totals instead of sample numbers
+  const [counts, setCounts] = useState(null)
   useEffect(() => {
-    if (session.mode !== 'api') return
     Promise.all([api.get('/cases?limit=1').catch(() => null), api.get('/documents?limit=1').catch(() => null)]).then(([c, d]) => setCounts({ cases: c?.total ?? 0, docs: d?.total ?? 0 }))
-  }, [session.mode])
+  }, [])
   const dirty = JSON.stringify(p) !== JSON.stringify(saved)
   const up = k => e => { setP({ ...p, [k]: e.target.value }); setPerr({ ...perr, [k]: undefined }) }
   const savePersonal = async () => {
     const e = {}
-    if (p.name.trim().length < 3) e.name = 'Enter your full name.'
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)) e.email = 'Enter an email in the format name@example.com.'
-    if (!/^03\d{2}[\s-]?\d{7}$/.test(p.phone.trim())) e.phone = 'Enter a mobile number like 0300 1234567.'
-    if (p.cnic && !/^\d{5}-\d{7}-\d$/.test(p.cnic.trim())) e.cnic = 'Use the format 12345-1234567-1, or leave it empty.'
+    const n = nameError(p.name); if (n) e.name = n
+    if (p.phone.trim() && !PK_MOBILE.test(p.phone.trim())) e.phone = 'Enter a mobile number like 0300 1234567.'
+    if (!p.phone.trim() && saved.phone) e.phone = 'Enter a mobile number like 0300 1234567.'
     setPerr(e); if (Object.keys(e).length) return toast('Please fix the highlighted fields', 'error')
-    if (me) {   // saved to the users collection; the CNIC is deliberately not stored on the server
-      try { await api.patch('/users/me', { fullName: p.name.trim(), city: p.city, phone: p.phone.trim(), preferredLanguage: p.lang === 'Urdu' ? 'ur' : 'en' }); await session.reload() }
-      catch (ex) { setPerr({ name: ex.fields?.fullName, phone: ex.fields?.phone || (!ex.fields?.fullName ? ex.message : undefined) }); return toast('Please fix the highlighted fields', 'error') }
-    }
-    setSaved(p); toast('Profile saved')
+    setBusy(true)
+    try {
+      await api.patch('/users/me', { fullName: p.name.trim(), ...(p.city ? { city: p.city } : {}), ...(p.phone.trim() ? { phone: p.phone.trim() } : {}), preferredLanguage: p.lang === 'Roman Urdu' ? 'ur' : 'en' })
+      const u = await session.reload()
+      setP({ ...p, name: u.fullName, phone: u.phone ? `0${u.phone.slice(3, 6)} ${u.phone.slice(6)}` : '' }); toast('Profile saved')
+    } catch (ex) { setPerr({ name: ex.fields?.fullName, phone: ex.fields?.phone || (!ex.fields?.fullName ? ex.message : undefined) }); toast('Please fix the highlighted fields', 'error') } finally { setBusy(false) }
   }
-  const savePw = async () => {
-    const e = {}
-    if (!pw.cur) e.cur = 'Enter your current password.'
-    if (pw.nw.length < 8) e.nw = 'Use at least 8 characters.'
-    if (pw.cf !== pw.nw || !pw.cf) e.cf = 'Both new passwords must match.'
-    setPwErr(e); if (Object.keys(e).length) return
-    if (me) {   // other devices are signed out; this one gets a fresh session
-      try { const r = await api.post('/auth/password/change', { currentPassword: pw.cur, newPassword: pw.nw }); setAccessToken(r.accessToken) }
-      catch (ex) { setPwErr(ex.fields?.newPassword ? { nw: ex.fields.newPassword } : { cur: ex.message }); return }
-    }
-    setPw({ cur: '', nw: '', cf: '' }); toast(me ? 'Password updated. You were signed out on other devices.' : 'Password updated')
+  const exportData = async () => { setBusy(true); try { saveBlob(new Blob([JSON.stringify(await api.get('/users/me/export'), null, 2)], { type: 'application/json' }), `my-data-${new Date().toISOString().slice(0, 10)}.json`); toast('Your data was saved to your downloads') } catch (e) { toast(e.message, 'error') } finally { setBusy(false) } }
+  const deleteAccount = async e => {
+    e.preventDefault(); if (!delPw) return setDelErr('Enter your password.')
+    setBusy(true)
+    try { await api.post('/users/me/delete', { password: delPw }) } catch (ex) { setDelErr(ex.message); setBusy(false); return }
+    toast('Your account was closed', 'info'); await session.logout().catch(() => {}); nav('/login', { replace: true })
   }
   const setPref = (k, v) => { const x = { ...prefs, [k]: v }; setPrefs(x); savePrefs(x); toast('Preference saved') }
   const pickPhoto = f => {
     if (!f) return
     if (!/\.(jpe?g|png)$/i.test(f.name)) return toast('Choose a JPG or PNG image.', 'error')
     if (f.size > 2 * 1048576) return toast('The photo must be smaller than 2 MB.', 'error')
-    const r = new FileReader(); r.onload = () => { savePhoto(r.result); setHasPhoto(true); toast('Profile photo updated') }; r.readAsDataURL(f)
+    const r = new FileReader(); r.onload = () => { if (savePhoto(me.id, r.result)) { setHasPhoto(true); toast('Profile photo saved on this device') } else toast('This browser could not save the photo. Try a smaller one.', 'error') }; r.readAsDataURL(f)
   }
   const go = t => { setTab(t); setTimeout(() => panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }
   const accepted = list.filter(c => c.status === 'Accepted')
-  const checks = [['Full name', saved.name.trim().length >= 3], ['Verified email', true], ['Mobile number', !!saved.phone], ['Profile photo', hasPhoto], ['CNIC (optional)', !!saved.cnic], ['Address', !!saved.address]]
+  const checks = [['Full name', saved.name.trim().length >= 3], ['Email', true], ['Mobile number', !!saved.phone], ['City', !!saved.city], ['Profile photo', hasPhoto]]
   const pct = Math.round(checks.filter(c => c[1]).length / checks.length * 100)
-  const live = session.mode === 'api'
-  const STATS = [['My cases', live ? String(counts?.cases ?? '…') : '6', FolderOpen, '/user/cases'], ['Lawyers with access', String(accepted.length), ShieldCheck, '/user/messages'], [live ? 'My documents' : 'Documents checked', live ? String(counts?.docs ?? '…') : '4', FileText, live ? '/user/documents' : '/user/advisor'], ['Open requests', String(list.filter(c => c.status === 'Pending').length), MessageSquare, '/user/messages']]
+  const STATS = [['My cases', String(counts?.cases ?? '…'), FolderOpen, '/user/cases'], ['Lawyers with access', String(accepted.length), ShieldCheck, '/user/messages'], ['My documents', String(counts?.docs ?? '…'), FileText, '/user/documents'], ['Open requests', String(list.filter(c => c.status === 'Pending').length), MessageSquare, '/user/messages']]
   return (
     <>
       <h1 className="sr-only">Profile &amp; Settings</h1>
@@ -143,15 +128,15 @@ export function UserSettings() {
         <div className="prof-cover"><Pattern opacity={.12} id="ucov" /><span className="prof-cover-tag"><ShieldCheck size={14} />Citizen account · Pakistan</span></div>
         <div className="prof-head">
           <div className="prof-avatar">
-            <UserAvatar size={112} />
+            <UserAvatar userId={me.id} size={112} />
             <label className="prof-cam" title="Change photo" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Camera size={15} /><span className="sr-only">Change profile photo</span><input type="file" hidden accept=".jpg,.jpeg,.png" onChange={e => { pickPhoto(e.target.files[0]); e.target.value = '' }} /></label>
           </div>
           <div className="prof-id">
-            <div className="prof-name"><h2>{saved.name}</h2><Badge tone="success" icon={BadgeCheck}>Email verified</Badge></div>
-            <div className="prof-meta"><span><MapPin size={14} />{saved.city}</span><span><Mail size={14} />{saved.email}</span><span><Phone size={14} />{saved.phone}</span>{(!live || me?.createdAt) && <span><CalendarDays size={14} />Member since {live ? new Date(me.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : 'Jan 2026'}</span>}</div>
+            <div className="prof-name"><h2>{saved.name}</h2>{me.emailVerifiedAt && <Badge tone="success" icon={BadgeCheck}>Email verified</Badge>}</div>
+            <div className="prof-meta">{saved.city && <span><MapPin size={14} />{saved.city}</span>}<span><Mail size={14} />{me.email}</span>{saved.phone && <span><Phone size={14} />{saved.phone}</span>}<span><CalendarDays size={14} />Member since {new Date(me.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}</span></div>
           </div>
           <div className="prof-actions">
-            {hasPhoto && <Btn size="sm" onClick={() => { savePhoto(null); setHasPhoto(false); toast('Photo removed', 'info') }}>Remove photo</Btn>}
+            {hasPhoto && <Btn size="sm" onClick={() => { savePhoto(me.id, null); setHasPhoto(false); toast('Photo removed', 'info') }}>Remove photo</Btn>}
             <Btn icon={Pencil} onClick={() => go('Personal')}>Edit profile</Btn>
             <Btn variant="primary" icon={Bot} onClick={() => nav('/user/advisor')}>Ask AI Assistant</Btn>
           </div>
@@ -169,7 +154,7 @@ export function UserSettings() {
           </div>
           <div className="card">
             <h3 style={{ marginBottom: 10 }}>Contact details</h3>
-            <dl className="prof-kv"><dt>Email</dt><dd>{saved.email}</dd><dt>Mobile</dt><dd>{saved.phone}</dd><dt>City</dt><dd>{saved.city}</dd><dt>Address</dt><dd>{saved.address || '—'}</dd><dt>Language</dt><dd>{saved.lang}</dd></dl>
+            <dl className="prof-kv"><dt>Email</dt><dd>{me.email}</dd><dt>Mobile</dt><dd>{saved.phone || '—'}</dd><dt>City</dt><dd>{saved.city || '—'}</dd><dt>Language</dt><dd>{saved.lang}</dd></dl>
             <p className="muted" style={{ fontSize: 12, marginTop: 10 }}><Lock size={12} style={{ verticalAlign: -2 }} /> Lawyers never see these details unless you agree when sending a request.</p>
           </div>
           <div className="card">
@@ -187,29 +172,22 @@ export function UserSettings() {
               <div className="prof-sec-h"><h3>Personal information</h3><p className="muted">Used for your account and, only with your consent, shared with a lawyer.</p></div>
               <div className="prof-form">
                 <Field label="Full name" error={perr.name} required><input className="input" value={p.name} onChange={up('name')} autoComplete="name" /></Field>
-                <Field label="Mobile number" error={perr.phone} required><input className="input" value={p.phone} onChange={up('phone')} inputMode="tel" autoComplete="tel" /></Field>
-                <Field label="Email" error={perr.email} required><input className="input" type="email" value={p.email} onChange={up('email')} autoComplete="email" /></Field>
-                <Field label="CNIC" error={perr.cnic} hint="Optional. Format 12345-1234567-1."><input className="input" value={p.cnic} onChange={up('cnic')} inputMode="numeric" placeholder="12345-1234567-1" /></Field>
-                <Field label="City"><select className="select" value={p.city} onChange={up('city')}>{CITIES.map(c => <option key={c}>{c}</option>)}</select></Field>
+                <Field label="Mobile number" error={perr.phone}><input className="input" value={p.phone} onChange={up('phone')} inputMode="tel" autoComplete="tel" /></Field>
+                <Field label="Email" hint="Used to sign in. It cannot be changed here."><input className="input" value={me.email} readOnly /></Field>
+                <Field label="City"><select className="select" value={p.city} onChange={up('city')}><option value="" disabled>Choose your city</option>{[...new Set([...CITIES, ...(saved.city ? [saved.city] : [])])].map(c => <option key={c}>{c}</option>)}</select></Field>
                 <Field label="Preferred language"><select className="select" value={p.lang} onChange={up('lang')}><option>English</option><option>Roman Urdu</option></select></Field>
-                <div className="span2"><Field label="Address"><input className="input" value={p.address} onChange={up('address')} autoComplete="street-address" /></Field></div>
               </div>
               <div className="save-bar">{dirty ? <span className="muted" role="status">You have unsaved changes.</span> : <span className="muted">All changes saved.</span>}
-                <div style={{ display: 'flex', gap: 8 }}><Btn disabled={!dirty} onClick={() => { setP(saved); setPerr({}) }}>Discard</Btn><Btn variant="primary" disabled={!dirty} onClick={savePersonal}>Save changes</Btn></div></div></>}
+                <div style={{ display: 'flex', gap: 8 }}><Btn disabled={!dirty} onClick={() => { setP(saved); setPerr({}) }}>Discard</Btn><Btn variant="primary" disabled={!dirty || busy} onClick={savePersonal}>{busy ? 'Saving…' : 'Save changes'}</Btn></div></div></>}
             {tab === 'Security' && <>
               <div className="prof-sec-h"><h3>Password &amp; security</h3><p className="muted">Use a strong password you do not use on other websites.</p></div>
-              <div className="prof-form">
-                <div className="span2"><Field label="Current password" error={pwErr.cur} required><input className="input" type="password" autoComplete="current-password" value={pw.cur} onChange={e => setPw({ ...pw, cur: e.target.value })} /></Field></div>
-                <Field label="New password" error={pwErr.nw} required hint="At least 8 characters."><input className="input" type="password" autoComplete="new-password" value={pw.nw} onChange={e => setPw({ ...pw, nw: e.target.value })} /></Field>
-                <Field label="Confirm new password" error={pwErr.cf} required><input className="input" type="password" autoComplete="new-password" value={pw.cf} onChange={e => setPw({ ...pw, cf: e.target.value })} /></Field>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" onClick={savePw}>Update password</Btn></div>
+              <PasswordForm />
               <div className="divider" />
-              <div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">Today · Chrome on Windows · Islamabad</span></div></div>
-              <div className="callout danger" style={{ marginTop: 12 }}><Trash2 size={16} color="var(--danger)" /><div style={{ flex: 1 }}><b>Delete account</b><div style={{ fontSize: 12.5 }}>Removes your personal data and cases, except records that must be kept for audit.</div></div><Btn variant="danger" size="sm" onClick={() => setDel(true)}>Delete</Btn></div></>}
+              <div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">{lastSignIn(me)}</span></div></div>
+              <div className="callout danger" style={{ marginTop: 12 }}><Trash2 size={16} color="var(--danger)" /><div style={{ flex: 1 }}><b>Delete account</b><div style={{ fontSize: 12.5 }}>Closes your account and signs you out everywhere. Records are kept for the audit log.</div></div><Btn variant="danger" size="sm" onClick={() => { setDelPw(''); setDelErr(''); setDel(true) }}>Delete</Btn></div></>}
             {tab === 'Notifications' && <>
               <div className="prof-sec-h"><h3>Notification preferences</h3><p className="muted">Choose how we tell you about lawyer replies and case updates.</p></div>
-              {[['a', 'In-app notifications', 'Lawyer replies, schedule changes, case status'], ['b', 'Email notifications', 'Send important updates by email'], ['c', 'Legal-awareness tips', 'Occasional short articles']].map(([k, a, b]) => <div className="list-row" key={k}><div className="grow"><b>{a}</b><span className="s">{b}</span></div><Switch on={n[k]} onChange={v => { setN({ ...n, [k]: v }); toast(`${a} ${v ? 'turned on' : 'turned off'}`) }} label={a} /></div>)}</>}
+              <NotificationPrefs portal="user" /></>}
             {tab === 'Accessibility' && <>
               <div className="prof-sec-h"><h3>Accessibility</h3><p className="muted">Saved on this device and applied straight away.</p></div>
               <div className="list-row"><div className="grow"><b>Text size</b><span className="s">Make all text and controls larger.</span></div>
@@ -219,12 +197,18 @@ export function UserSettings() {
               <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>An Urdu interface is planned. Answers can already be requested in Roman Urdu.</p></>}
             {tab === 'Privacy' && <>
               <div className="prof-sec-h"><h3>Privacy &amp; data</h3><p className="muted">You control what is shared and can withdraw consent at any time.</p></div>
-              <div className="list-row"><div className="grow"><b>Allow case text to be sent to third-party services</b><span className="s">Off by default. Your case text is never used to train models.</span></div><Switch on={third} onChange={v => { setThird(v); toast(v ? 'Consent given. You can withdraw it at any time.' : 'Consent withdrawn') }} label="Third-party processing consent" /></div>
-              <div className="list-row"><div className="grow"><b>Download my data</b><span className="s">A copy of your profile, cases and documents.</span></div><Btn size="sm" icon={Download} onClick={() => toast('Your data export will be available once the back end is connected.', 'info')}>Request</Btn></div></>}
+              <div className="list-row"><div className="grow"><b>Third-party services</b><span className="s">Your case text is not sent to any outside AI service.</span></div></div>
+              <div className="list-row"><div className="grow"><b>Download my data</b><span className="s">A copy of your profile, cases and documents.</span></div><Btn size="sm" icon={Download} disabled={busy} onClick={exportData}>Download</Btn></div></>}
           </div>
         </section>
       </div>
-      <Confirm open={del} onClose={() => setDel(false)} danger title="Delete your account?" body="This cannot be undone after 14 days. Your cases and documents will be removed, except records that must be kept for audit." confirmLabel="Request deletion" onConfirm={() => toast('Deletion requested. You can cancel within 14 days.', 'info')} />
+      <Modal open={del} onClose={() => setDel(false)} label="Delete your account">
+        <form onSubmit={deleteAccount} noValidate>
+          <h3>Delete your account?</h3><p className="muted sub" style={{ marginBottom: 14 }}>You are signed out everywhere, open requests are cancelled and lawyers are told. This cannot be undone.</p>
+          <Field label="Your password" error={delErr} required><input className="input" type="password" autoComplete="current-password" value={delPw} onChange={e => { setDelPw(e.target.value); setDelErr('') }} /></Field>
+          <div className="m-actions"><Btn type="button" onClick={() => setDel(false)}>Cancel</Btn><Btn variant="danger" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Closing…' : 'Delete account'}</Btn></div>
+        </form>
+      </Modal>
     </>
   )
 }

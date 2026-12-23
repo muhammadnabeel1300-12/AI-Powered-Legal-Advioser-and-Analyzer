@@ -55,6 +55,8 @@ def my_reviews(p: Page = Depends(), lp: dict = Depends(lawyer_profile), db: Data
 @router.post("/{rid}/hide")
 def hide(rid: str, body: HideIn, admin: dict = Depends(require_permission("moderation.remove")), db: Database = Depends(get_db)):
     rv = found(db.reviews.find_one({"_id": oid(rid, "Review")}), "Review")
+    if rv["isHidden"]:
+        raise HTTPException(409, "This review is already removed")
     db.reviews.update_one({"_id": rv["_id"]}, {"$set": {"isHidden": True, "hiddenBy": admin["_id"], "hiddenReason": body.reason, "updatedAt": now()}})
     recalc(db, rv["lawyerId"])
     audit(db, admin, "review.hide", "admin", "review", rv["_id"], {"reason": body.reason})

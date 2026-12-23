@@ -1,6 +1,7 @@
 """My Documents: upload metadata, list, download, delete. A lawyer sees a file only when it was shared in an accepted chat."""
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pymongo.database import Database
 
 from ..db import get_db
@@ -25,6 +26,12 @@ async def upload(file: UploadFile = File(...), purpose: str = Form("personal"), 
         case = found(db.cases.find_one({"_id": oid(caseId, "Case"), "ownerId": user["_id"]}) or
                      db.cases.find_one({"caseNumber": caseId.upper(), "ownerId": user["_id"]}), "Case")
         case_id = case["_id"]
+    doc = await store_document(db, user, file, purpose, case_id)
+    return out({k: v for k, v in doc.items() if k not in LIST})
+
+
+async def store_document(db: Database, user: dict, file: UploadFile, purpose: str, case_id=None) -> dict:
+    """Checks and writes the file, then its metadata. A failed insert leaves no file behind."""
     meta = await storage.save_upload(file)
     t = now()
     doc = {"ownerId": user["_id"], "caseId": case_id, "purpose": purpose, **meta, "sharedWith": [], "analysisStatus": "none",
@@ -32,10 +39,10 @@ async def upload(file: UploadFile = File(...), purpose: str = Form("personal"), 
     try:
         doc["_id"] = db.case_documents.insert_one(doc).inserted_id
     except Exception:
-        storage.remove(meta["storage"]["key"])
+        storage.remove(meta["storage"])
         raise
     audit(db, user, "document.upload", "document", "document", doc["_id"], {"mimeType": meta["mimeType"], "sizeBytes": meta["sizeBytes"]})
-    return out({k: v for k, v in doc.items() if k not in LIST})
+    return doc
 
 
 @router.get("")
@@ -60,12 +67,13 @@ def readable(db: Database, user: dict, doc_id) -> dict:
 @router.get("/{doc_id}/download")
 def download(doc_id: str, user: dict = Depends(current_user), db: Database = Depends(get_db)):
     doc = readable(db, user, doc_id)
-    path = storage.full_path(doc["storage"]["key"])
-    if not path.exists():
+    data = storage.read(doc["storage"])
+    if data is None:
         raise HTTPException(410, "The file is no longer stored")
     if doc["ownerId"] != user["_id"]:
         audit(db, user, "document.view_shared", "document", "document", doc["_id"])
-    return FileResponse(path, media_type=doc["mimeType"], filename=doc["fileName"], headers={"Cache-Control": "no-store"})
+    return Response(data, media_type=doc["mimeType"], headers={
+        "Cache-Control": "no-store", "Content-Disposition": f"attachment; filename*=utf-8''{quote(doc['fileName'])}"})
 
 
 @router.delete("/{doc_id}", status_code=204)
@@ -73,5 +81,5 @@ def delete(doc_id: str, user: dict = Depends(current_user), db: Database = Depen
     """The owner deletes the file. Metadata is kept with deletedAt (shared chats then show it as removed)."""
     doc = found(db.case_documents.find_one({"_id": oid(doc_id, "Document"), "ownerId": user["_id"], "deletedAt": None}), "Document")
     db.case_documents.update_one({"_id": doc["_id"]}, {"$set": {"deletedAt": now(), "updatedAt": now()}})
-    storage.remove(doc["storage"]["key"])
+    storage.remove(doc["storage"])
     audit(db, user, "document.delete", "document", "document", doc["_id"])

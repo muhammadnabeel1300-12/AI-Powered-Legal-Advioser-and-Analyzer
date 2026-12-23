@@ -1,38 +1,33 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Folder, CalendarDays, Star, Wallet, Inbox } from 'lucide-react'
-import { useLoading, PageSkeleton, Badge } from '../../components/ui'
-import { useConsults, DEMO_LAWYER } from '../../components/consults'
-import { REQUESTS, LAWYERS } from '../../data/mock'
+import { PageSkeleton, Badge } from '../../components/ui'
+import { useConsults } from '../../components/consults'
 import { HeroBookArt } from '../../components/Art'
-import { APPOINTMENTS, EARN_TOTAL, apptFromApi } from './Practice'
+import { apptFromApi } from './Practice'
 import { useSession } from '../../components/session'
 import { api, firstName } from '../../lib/api'
 
 export default function LawyerDashboard() {
-  const loading = useLoading(300)
   const { list } = useConsults()
-  const { mode, user } = useSession(); const apiMode = mode === 'api'
-  const [real, setReal] = useState(null)   // API mode: this lawyer's own cases, appointments, rating and payments
+  const { user } = useSession()
+  const [real, setReal] = useState(null)   // this lawyer's own cases, appointments, rating and payments
   useEffect(() => {
-    if (!apiMode) return
     const safe = p => p.catch(() => null)
     Promise.all([safe(api.get('/cases?limit=1')), safe(api.get('/appointments?limit=100')), safe(api.get('/lawyers/me')), safe(api.get('/payments?limit=100'))])
       .then(([c, a, me, p]) => setReal({ cases: c?.total ?? 0, appts: (a?.items || []).map(apptFromApi), rating: me?.ratingAvg || 0, reviews: me?.reviewCount || 0,
         paid: (p?.items || []).filter(x => x.status === 'succeeded').reduce((s, x) => s + Math.round(x.amountMinor / 100), 0) }))
-  }, [apiMode])
-  if (loading || (apiMode && !real)) return <PageSkeleton />
-  const me = apiMode ? null : LAWYERS.find(l => l.name === DEMO_LAWYER)
-  const live = list.filter(c => (apiMode ? c.mine : c.lawyer?.name === DEMO_LAWYER) && c.status === 'Pending')
-  const waiting = (apiMode ? 0 : REQUESTS.filter(r => r.status === 'New').length) + live.length
-  const upcoming = (apiMode ? real.appts : APPOINTMENTS).filter(a => a.status === 'Upcoming')
+  }, [])
+  if (!real) return <PageSkeleton />
+  const waiting = list.filter(c => c.mine && c.status === 'Pending').length
+  const upcoming = real.appts.filter(a => a.status === 'Upcoming').reverse()     // the server sends the latest first
   const next = upcoming[0]
-  const name = apiMode ? firstName(user?.fullName) : DEMO_LAWYER.replace('Adv. ', '').split(' ')[0]
+  const name = firstName(user.fullName)
   const tiles = [
-    { to: '/lawyer/cases', icon: Folder, v: apiMode ? real.cases : 12, l: 'Total Cases' },
+    { to: '/lawyer/cases', icon: Folder, v: real.cases, l: 'Total Cases' },
     { to: '/lawyer/appointments', icon: CalendarDays, v: upcoming.length, l: 'Upcoming' },
-    { to: '/lawyer/reviews', icon: Star, v: apiMode ? (real.reviews ? Math.round(real.rating * 10) / 10 : '—') : (me?.rating ?? '4.9'), l: 'Rating', gold: true },
-    { to: '/lawyer/earnings', icon: Wallet, v: apiMode ? `Rs ${real.paid.toLocaleString('en-PK')}` : EARN_TOTAL, l: 'Earnings' },
+    { to: '/lawyer/reviews', icon: Star, v: real.reviews ? Math.round(real.rating * 10) / 10 : '—', l: 'Rating', gold: true },
+    { to: '/lawyer/earnings', icon: Wallet, v: `Rs ${real.paid.toLocaleString('en-PK')}`, l: 'Earnings' },
   ]
   return (
     <>

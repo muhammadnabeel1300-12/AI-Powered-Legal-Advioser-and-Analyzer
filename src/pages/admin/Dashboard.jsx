@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 import { Users, Gavel, UserRound, Folder, Library, Cpu, Flag, ScrollText, BarChart3, Bell, ArrowRight } from 'lucide-react'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { ChartTip, useLoading, PageSkeleton } from '../../components/ui'
-import { growth } from '../../data/mock'
 import { useAdmin } from '../../components/admins'
 import { HeroShieldArt } from '../../components/Art'
 import { useOverview } from '../../components/overview'
@@ -20,12 +19,12 @@ export default function AdminDashboard() {
   if (loading || ov.loading) return <PageSkeleton />
   const T = ov.data?.totals
   const tiles = [
-    { l: 'Citizens', v: ov.apiMode ? (T?.citizens ?? 0) : '12.5K', i: Users, to: '/admin/users', mod: 'users' },
-    { l: 'Lawyers', v: ov.apiMode ? (T?.lawyers ?? 0) : '1.2K', i: Gavel, to: '/admin/lawyers', mod: 'lawyers' },
+    { l: 'Citizens', v: T?.citizens ?? 0, i: Users, to: '/admin/users', mod: 'users' },
+    { l: 'Lawyers', v: T?.lawyers ?? 0, i: Gavel, to: '/admin/lawyers', mod: 'lawyers' },
     { l: 'Admins', v: admins.filter(a => a.status === 'Active').length, i: UserRound, to: '/admin/admins', mod: 'admins' },
-    { l: 'Cases', v: ov.apiMode ? (T?.cases ?? 0) : '8.4K', i: Folder, to: '/admin/cases', mod: 'cases', gold: true },
+    { l: 'Cases', v: T?.cases ?? 0, i: Folder, to: '/admin/cases', mod: 'cases', gold: true },
   ]
-  const data = ov.apiMode ? (ov.data?.growth.Monthly || []) : (growth.Monthly || Object.values(growth)[0])
+  const data = ov.data?.growth.Monthly || []
   return (
     <>
       <section className="ref-hero" aria-label="Welcome">
@@ -40,12 +39,12 @@ export default function AdminDashboard() {
           return can(s.mod) ? <Link key={s.l} to={s.to} className="ref-tile stat">{inner}</Link> : <div key={s.l} className="ref-tile stat">{inner}</div> })}
       </div>
       <section className="card ref-card" aria-label="Platform overview">
-        <h3 style={{ marginBottom: 8 }}>Platform Overview</h3>{ov.apiMode && <div className="card-sub" style={{ marginTop: -4 }}>New citizen and lawyer accounts per month{ov.error ? ` · ${ov.error}` : ''}</div>}
+        <h3 style={{ marginBottom: 8 }}>Platform Overview</h3>{<div className="card-sub" style={{ marginTop: -4 }}>New citizen and lawyer accounts per month{ov.error ? ` · ${ov.error}` : ''}</div>}
         <div style={{ height: 230 }} role="img" aria-label="Line chart of platform users growing month by month">
           <ResponsiveContainer><AreaChart data={data} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
             <defs><linearGradient id="po" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#0B7F57" stopOpacity=".28" /><stop offset="1" stopColor="#0B7F57" stopOpacity="0" /></linearGradient></defs>
             <CartesianGrid stroke="#EEF4F1" vertical={false} /><XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} /><YAxis tickLine={false} axisLine={false} fontSize={12} />
-            <Tooltip content={<ChartTip />} /><Area type="monotone" dataKey={ov.apiMode ? 'users' : Object.keys(data[0]).find(k => k !== 'name')} name="Users" stroke="#0B7F57" strokeWidth={2.5} fill="url(#po)" dot={{ r: 3.5, fill: '#0B7F57' }} />
+            <Tooltip content={<ChartTip />} /><Area type="monotone" dataKey="users" name="Users" stroke="#0B7F57" strokeWidth={2.5} fill="url(#po)" dot={{ r: 3.5, fill: '#0B7F57' }} />
           </AreaChart></ResponsiveContainer>
         </div>
       </section>

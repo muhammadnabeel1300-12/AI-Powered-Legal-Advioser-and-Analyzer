@@ -6,6 +6,7 @@ from bson import ObjectId
 from fastapi import HTTPException, Query
 from pymongo import ReturnDocument
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 
 def now() -> datetime:
@@ -57,8 +58,17 @@ def paged(cursor_or_list, total: int, p: Page) -> dict:
 
 def next_seq(db: Database, name: str, start: int = 0) -> int:
     """Atomic counter (counters collection) for human-readable numbers such as PK-2042."""
-    doc = db.counters.find_one_and_update({"_id": name}, {"$inc": {"seq": 1}}, upsert=True, return_document=ReturnDocument.AFTER)
-    if doc["seq"] < start:     # first use: jump to the starting number
-        doc = db.counters.find_one_and_update({"_id": name, "seq": {"$lt": start}}, {"$set": {"seq": start}},
-                                              return_document=ReturnDocument.AFTER) or db.counters.find_one({"_id": name})
-    return doc["seq"]
+    step = [{"$set": {"seq": {"$max": [{"$add": [{"$ifNull": ["$seq", 0]}, 1]}, start]}}}]      # one atomic step, also on first use
+    for attempt in range(5):
+        try:
+            return db.counters.find_one_and_update({"_id": name}, step, upsert=True, return_document=ReturnDocument.AFTER)["seq"]
+        except DuplicateKeyError:       # two first uses at the same moment: the second one now finds the counter
+            if attempt == 4:
+                raise
+
+
+def one_of(value: str | None, allowed: list[str], what: str = "status") -> str | None:
+    """A filter value must be one the API knows; otherwise a typo would look like an empty list."""
+    if value and value not in allowed:
+        raise HTTPException(422, f"Unknown {what}")
+    return value

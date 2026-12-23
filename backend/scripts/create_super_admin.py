@@ -13,7 +13,8 @@ import sys
 
 from app.db import get_db
 from app.schema import ensure_schema, seed_rbac
-from app.security import hash_password, password_problem
+from app.security import password_problem
+from app.services.admin_setup import create_super_admin
 from app.utils import now
 
 
@@ -39,14 +40,7 @@ def main():
     problem = password_problem(pw)
     if problem:
         sys.exit(problem)
-    t = now()
-    uid = db.users.insert_one({
-        "email": email, "phone": None, "passwordHash": hash_password(pw), "role": "admin", "status": "active", "fullName": a.name.strip(),
-        "city": None, "preferredLanguage": "en", "emailVerifiedAt": t, "phoneVerifiedAt": None,
-        "security": {"failedLoginCount": 0, "lockedUntil": None, "lastLoginAt": None, "passwordChangedAt": t, "tokenVersion": 0},
-        "deletedAt": None, "createdAt": t, "updatedAt": t}).inserted_id
-    db.administrators.insert_one({"userId": uid, "roleCode": "super_admin", "permissions": [], "status": "active", "createdBy": None,
-                                  "createdAt": t, "updatedAt": t})
+    create_super_admin(db, email, pw, a.name)
     print(f"Super Admin created: {email}")
     if a.generate:
         print(f"Password (shown once, change it after signing in): {pw}")

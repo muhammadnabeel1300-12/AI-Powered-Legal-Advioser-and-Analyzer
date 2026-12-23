@@ -10,7 +10,7 @@ from app.utils import now
 
 def main():
     info = ping()
-    print(f"Connected to MongoDB {info['server']} at {settings.mongodb_uri}, database '{settings.mongodb_db}'")
+    print(f"Connected to MongoDB {info['server']} at {settings.mongodb_host}, database '{settings.mongodb_db}'")
     db = get_db()
     rep = ensure_schema(db)
     seed_rbac(db, now())

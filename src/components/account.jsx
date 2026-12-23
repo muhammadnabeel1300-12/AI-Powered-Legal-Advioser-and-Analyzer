@@ -1,0 +1,61 @@
+import { useState } from 'react'
+import { Btn, Field, Switch, useToast } from './ui'
+import { useSession } from './session'
+import { api, setAccessToken } from '../lib/api'
+import { pwError, PW_HINT } from '../lib/validate'
+
+/* Account settings used by all three portals, so they behave the same everywhere. */
+
+// Changes the password on the server. Other devices are signed out; this one gets a fresh session.
+export function PasswordForm() {
+  const empty = { cur: '', nw: '', cf: '' }
+  const [pw, setPw] = useState(empty); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false)
+  const toast = useToast()
+  const up = k => e => { setPw({ ...pw, [k]: e.target.value }); setErr({ ...err, [k]: undefined }) }
+  const submit = async ev => {
+    ev.preventDefault()
+    const e = {}; const ne = pwError(pw.nw)
+    if (!pw.cur) e.cur = 'Enter your current password.'
+    if (ne) e.nw = ne
+    if (!pw.cf || pw.cf !== pw.nw) e.cf = 'Both new passwords must match.'
+    setErr(e); if (Object.keys(e).length) return
+    setBusy(true)
+    try {
+      setAccessToken((await api.post('/auth/password/change', { currentPassword: pw.cur, newPassword: pw.nw })).accessToken)
+      setPw(empty); toast('Password updated. You were signed out on other devices.')
+    } catch (ex) { setErr(ex.fields?.newPassword ? { nw: ex.fields.newPassword } : { cur: ex.message }) } finally { setBusy(false) }
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <div className="prof-form">
+        <div className="span2"><Field label="Current password" error={err.cur} required><input className="input" type="password" autoComplete="current-password" value={pw.cur} onChange={up('cur')} /></Field></div>
+        <Field label="New password" error={err.nw} required hint={PW_HINT}><input className="input" type="password" autoComplete="new-password" value={pw.nw} onChange={up('nw')} /></Field>
+        <Field label="Confirm new password" error={err.cf} required><input className="input" type="password" autoComplete="new-password" value={pw.cf} onChange={up('cf')} /></Field>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Updating…' : 'Update password'}</Btn></div>
+    </form>
+  )
+}
+
+const PREFS = {
+  user: [['lawyer_responses', 'Lawyer replies', 'When a lawyer accepts, declines or writes to you'], ['case_updates', 'Case updates', 'When the status of your case changes'], ['documents', 'Documents', 'When a document is shared with you']],
+  lawyer: [['requests', 'New consultation requests', 'When a citizen asks for a consultation or a meeting'], ['case_updates', 'Case updates', 'When a client changes a case'], ['documents', 'Client messages and documents', 'When a client writes or shares a file'], ['verification', 'Verification', 'Decisions about your licence']],
+  admin: [['verification', 'Lawyer applications', 'When a lawyer applies or sends documents']],
+}
+// What the signed-in person wants to be told about. Saved in their account at once.
+export function NotificationPrefs({ portal }) {
+  const { user, reload } = useSession(); const toast = useToast()
+  const [muted, setMuted] = useState(user.mutedCategories || [])
+  const set = async (k, label, on) => {
+    const before = muted; const next = on ? muted.filter(x => x !== k) : [...muted, k]
+    setMuted(next)
+    try { await api.patch('/users/me', { mutedCategories: next }); await reload(); toast(`${label} ${on ? 'turned on' : 'turned off'}`) }
+    catch (e) { setMuted(before); toast(e.message, 'error') }
+  }
+  return <>
+    {PREFS[portal].map(([k, a, b]) => <div className="list-row" key={k}><div className="grow"><b>{a}</b><span className="s">{b}</span></div><Switch on={!muted.includes(k)} onChange={v => set(k, a, v)} label={a} /></div>)}
+    <p className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>These control the notifications inside the app. Security and account notices are always shown. Email delivery is planned.</p>
+  </>
+}
+
+export const lastSignIn = u => u?.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'Not recorded yet'

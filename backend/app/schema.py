@@ -31,8 +31,10 @@ SUB_PLANS = ["free", "lawyer_basic", "lawyer_pro"]
 SUB_STATUS = ["trialing", "active", "past_due", "cancelled", "expired"]
 NOTIF_CATS = ["case_updates", "lawyer_responses", "documents", "requests", "verification", "system"]
 AUDIT_CATS = ["auth", "user", "lawyer", "admin", "case", "document", "conversation", "appointment", "payment", "ai", "system"]
-TOKEN_PURPOSE = ["refresh", "verify_account", "reset_password"]
+TOKEN_PURPOSE = ["refresh", "verify_account", "reset_password", "registration_upload"]
 VERIF_DOC_KINDS = ["bar_licence", "cnic_front", "cnic_back", "degree", "photo", "other"]
+KB_TYPES = ["Act", "Ordinance", "Rules", "Judgment"]
+KB_STATUS = ["awaiting_review", "verified", "retired"]
 DECISIONS = ["approved", "rejected", "documents_requested", "suspended", "reinstated"]
 
 # ---------------------------------------------------------------- tiny helpers for readable schemas
@@ -106,6 +108,7 @@ V["users"] = {**obj(["email", "passwordHash", "role", "status", "fullName", "sec
         "passwordChangedAt": opt(DATE),
         "tokenVersion": t(INT, minimum=0),
     }),
+    "mutedCategories": arr(e(NOTIF_CATS), 6, uniqueItems=True),      # notification types the person switched off
     "deletedAt": opt(DATE),
     **TS,
 }), **forbid("password", "plainPassword", "cnic")}
@@ -123,6 +126,10 @@ V["lawyers"] = obj(["userId", "barCouncil", "enrolmentNo", "practiceAreas", "exp
     "consultationFee": obj(["amount", "currency"], {"amount": t(INT, minimum=0, maximum=1_000_000), "currency": e(["PKR"])}),
     "feeRange": opt("object"),
     "bio": opt(STR, maxLength=1500),
+    "officeAddress": opt(STR, maxLength=200),
+    "isListed": t(BOOL),                      # false: hidden from Find a Lawyer by the lawyer
+    "acceptingRequests": t(BOOL),             # false: the profile shows, new requests are refused
+    "availability": opt("object"),            # {days: ["Mon", ...], from: "09:00", to: "17:00"}
     "verificationStatus": e(LAWYER_STATUS),
     "verifiedAt": opt(DATE),
     "ratingAvg": t(NUM, minimum=0, maximum=5),
@@ -155,6 +162,7 @@ V["cases"] = obj(["caseNumber", "ownerId", "title", "legalArea", "status", "stat
     "ownerId": t(OID),
     "lawyerId": opt(OID),
     "conversationId": opt(OID),
+    "clientRequestId": opt(STR, maxLength=64),   # one id per opened form: sending it twice makes one case
     "title": s(5, 160),
     "legalArea": e(LEGAL_AREAS),
     "topic": opt(STR, maxLength=80),
@@ -175,7 +183,7 @@ V["case_documents"] = obj(["ownerId", "fileName", "mimeType", "sizeBytes", "sha2
     "mimeType": e(DOC_MIME),
     "sizeBytes": t(["int", "long"], minimum=1, maximum=5 * 1024 * 1024),
     "sha256": s(64, 64, pattern=r"^[a-f0-9]{64}$"),
-    "storage": obj(["provider", "key"], {"provider": e(["local", "s3", "azure_blob"]), "key": s(10, 200)}),
+    "storage": obj(["provider", "key"], {"provider": e(["local", "gridfs", "s3", "azure_blob"]), "key": s(10, 200)}),
     "sharedWith": arr(obj(["conversationId", "userId", "sharedAt"], {"conversationId": t(OID), "userId": t(OID), "sharedAt": t(DATE)}), 50),
     "analysisStatus": e(["none", "pending", "completed", "failed"]),
     "deletedAt": opt(DATE),
@@ -320,6 +328,25 @@ V["auth_tokens"] = obj(["userId", "purpose", "tokenHash", "expiresAt", "createdA
     "userAgent": opt(STR, maxLength=300), "createdAt": t(DATE),
 })
 
+V["platform_settings"] = obj(["_id"], {"_id": e(["platform"]), "citizenSignup": t(BOOL), "lawyerSignup": t(BOOL), "maintenance": t(BOOL),
+                                      "updatedBy": opt(OID), "updatedAt": t(DATE)})
+
+# private notes of the lawyer on a case: a separate collection, so they can never be sent with the case to the client
+V["case_notes"] = obj(["caseId", "lawyerId", "body", "createdAt"], {
+    "caseId": t(OID), "lawyerId": t(OID), "body": s(1, 2000), "createdAt": t(DATE),
+})
+
+# legal knowledge base: the official sources, and their sections (filled by the ingestion pipeline, planned)
+V["legal_sources"] = obj(["title", "type", "year", "legalArea", "officialUrl", "status", "sectionCount", "createdAt", "updatedAt"], {
+    "title": s(5, 200), "type": e(KB_TYPES), "year": t(INT, minimum=1800, maximum=2100), "legalArea": e(LEGAL_AREAS),
+    "officialUrl": s(10, 500, pattern=r"^https://"), "status": e(KB_STATUS), "sectionCount": t(INT, minimum=0),
+    "addedBy": opt(OID), "verifiedBy": opt(OID), "verifiedAt": opt(DATE), **TS,
+})
+V["legal_sections"] = obj(["sourceId", "sectionNo", "text", "createdAt", "updatedAt"], {
+    "sourceId": t(OID), "sectionNo": s(1, 40), "heading": opt(STR, maxLength=300), "text": s(1, 20000),
+    "chunkIndex": opt(INT, minimum=0), "vectorId": opt(STR, maxLength=80), **TS,
+})
+
 V["counters"] = obj(["_id", "seq"], {"_id": t(STR), "seq": t(["int", "long"], minimum=0)})
 
 # ---------------------------------------------------------------- indexes
@@ -344,6 +371,8 @@ IX: dict[str, list[IndexModel]] = {
         IndexModel([("ownerId", ASC), ("updatedAt", DESC)], name="owner_recent"),
         IndexModel([("lawyerId", ASC), ("status", ASC), ("updatedAt", DESC)], name="lawyer_status_recent"),
         IndexModel([("status", ASC), ("createdAt", DESC)], name="status_created"),
+        IndexModel([("ownerId", ASC), ("clientRequestId", ASC)], unique=True, name="uniq_form_submission",
+                   partialFilterExpression={"clientRequestId": {"$type": "string"}}),
     ],
     "case_documents": [
         IndexModel([("ownerId", ASC), ("deletedAt", ASC), ("createdAt", DESC)], name="owner_recent"),
@@ -374,6 +403,8 @@ IX: dict[str, list[IndexModel]] = {
         IndexModel([("provider", ASC), ("providerTxnId", ASC)], unique=True, name="uniq_provider_txn",
                    partialFilterExpression={"providerTxnId": {"$type": "string"}}),
         IndexModel([("payerId", ASC), ("createdAt", DESC)], name="payer_recent"),
+        IndexModel([("payerId", ASC), ("serviceRef.id", ASC)], unique=True, name="one_live_payment_per_service",
+                   partialFilterExpression={"status": {"$in": ["initiated", "pending", "succeeded"]}}),
         IndexModel([("payeeLawyerId", ASC), ("status", ASC), ("createdAt", DESC)], name="payee_status_recent"),
     ],
     "subscriptions": [
@@ -395,14 +426,26 @@ IX: dict[str, list[IndexModel]] = {
     "lawyer_verifications": [
         IndexModel([("lawyerId", ASC), ("createdAt", DESC)], name="lawyer_recent"),
         IndexModel([("status", ASC), ("createdAt", ASC)], name="queue"),
+        IndexModel([("lawyerId", ASC)], unique=True, name="one_open_application", partialFilterExpression={"status": "submitted"}),
         IndexModel([("decisions.adminId", ASC)], name="decided_by"),
     ],
     "auth_tokens": [
         IndexModel([("tokenHash", ASC)], unique=True, name="uniq_hash"),
         IndexModel([("userId", ASC), ("purpose", ASC)], name="user_purpose"),
+        IndexModel([("familyId", ASC)], name="family", partialFilterExpression={"familyId": {"$type": "string"}}),
         IndexModel([("expiresAt", ASC)], expireAfterSeconds=0, name="ttl_expire"),
     ],
+    "case_notes": [IndexModel([("caseId", ASC), ("lawyerId", ASC), ("createdAt", DESC)], name="case_lawyer_recent")],
+    "legal_sources": [
+        IndexModel([("title", ASC), ("year", ASC)], unique=True, name="uniq_title_year"),
+        IndexModel([("status", ASC), ("legalArea", ASC), ("title", ASC)], name="library"),
+    ],
+    "legal_sections": [
+        IndexModel([("sourceId", ASC), ("sectionNo", ASC), ("chunkIndex", ASC)], unique=True, name="uniq_section_chunk"),
+        IndexModel([("heading", "text"), ("text", "text")], name="text_search"),
+    ],
     "counters": [],
+    "platform_settings": [],
 }
 
 # ---------------------------------------------------------------- RBAC catalogue

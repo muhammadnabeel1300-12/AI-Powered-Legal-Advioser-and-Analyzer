@@ -4,9 +4,11 @@ import os
 import secrets
 
 os.environ["APP_ENV"] = "test"
-os.environ["MONGODB_DB"] = "pakistan_legal_advisor_test"
+TEST_DB = "pakistan_legal_advisor_test" + os.environ.get("TEST_DB_SUFFIX", "")      # a suffix lets test files run side by side
+os.environ["MONGODB_DB"] = TEST_DB
 os.environ["DEV_EXPOSE_CODES"] = "true"
 os.environ["UPLOAD_DIR"] = "./.test_uploads"
+os.environ["INITIAL_ADMIN_EMAIL"] = ""
 os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
 
 import pytest  # noqa: E402
@@ -18,7 +20,6 @@ from app.schema import ensure_schema, seed_rbac  # noqa: E402
 from app.security import hash_password  # noqa: E402
 from app.utils import now  # noqa: E402
 
-TEST_DB = "pakistan_legal_advisor_test"
 PW = "Test@1234"
 
 
@@ -49,7 +50,9 @@ def make_admin(db, email, role="admin", perms=None, status="active"):
     return uid
 
 
-def login(api, ident, pw=PW):
-    r = api.post("/api/auth/login", json={"identifier": ident, "password": pw})
+def login(api, ident, pw=PW, admin=False):
+    r = api.post("/api/auth/admin/login" if admin else "/api/auth/login", json={"identifier": ident, "password": pw})
+    if r.status_code == 404 and admin:
+        r = api.post("/api/auth/login", json={"identifier": ident, "password": pw})
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['accessToken']}"}

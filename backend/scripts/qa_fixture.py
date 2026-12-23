@@ -47,7 +47,7 @@ def purge():
     sessions = [s["_id"] for s in db.ai_sessions.find({"userId": {"$in": users}}, {"_id": 1})]
     for d in db.case_documents.find({"ownerId": {"$in": users}}, {"storage": 1}):
         if d.get("storage", {}).get("key"):
-            remove(d["storage"]["key"])
+            remove(d["storage"])
     plan = [
         ("messages", {"conversationId": {"$in": convs}}), ("conversations", {"_id": {"$in": convs}}),
         ("ai_messages", {"$or": [{"sessionId": {"$in": sessions}}, {"userId": {"$in": users}}]}), ("ai_sessions", {"_id": {"$in": sessions}}),

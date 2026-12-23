@@ -5,7 +5,7 @@ assistant turns produced by the front-end prototype are stored with generator "c
 answer never claims to come from a server model. Embeddings and retrieval data are NOT stored here: they belong
 to the knowledge-base / vector store (Qdrant, planned), kept apart from application records.
 """
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from pymongo.database import Database
 
@@ -109,7 +109,7 @@ def new_session(body: SessionIn, user: dict = Depends(citizen), db: Database = D
 
 
 @router.get("/sessions")
-def list_sessions(p: Page = Depends(), status: str = "active", user: dict = Depends(citizen), db: Database = Depends(get_db)):
+def list_sessions(p: Page = Depends(), status: str = Query("active", pattern="^(active|archived)$"), user: dict = Depends(citizen), db: Database = Depends(get_db)):
     q = {"userId": user["_id"], "status": status}
     return paged(db.ai_sessions.find(q).sort("updatedAt", -1).skip(p.skip).limit(p.limit), db.ai_sessions.count_documents(q), p)
 

@@ -1,8 +1,8 @@
-import { useState, useEffect, useLayoutEffect, useRef, Fragment } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, Link, Navigate } from 'react-router-dom'
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion'
 import { ChevronDown, Bell, HelpCircle, LogOut, User, Settings, ChevronRight, Menu, CheckCheck, Keyboard, ShieldCheck, BookOpen, Phone, Headset, MessageSquare } from 'lucide-react'
-import { Logo, Illustration, Modal, Btn, readPrefs, PageSkeleton } from './ui'
+import { Logo, Illustration, Modal, Btn, useToast, readPrefs, PageSkeleton } from './ui'
 import { useSession, PORTAL_HOME } from './session'
 import { firstName } from '../lib/api'
 import { NAV, PORTALS, CRUMBS, CRUMBS_USER } from '../data/nav'
@@ -17,8 +17,8 @@ const SHORTCUTS = [['Ctrl + K  or  /', 'Open search'], ['?', 'Open this help'], 
 
 // Log out: with the API, end the server session (refresh cookie revoked) before leaving the portal
 function useSignOut() {
-  const navigate = useNavigate(); const { mode, logout } = useSession()
-  return async () => { if (mode === 'api') await logout(); navigate('/login') }
+  const { logout } = useSession(); const toast = useToast()
+  return async () => { try { await logout() } catch (e) { toast(`You are still signed in. ${e.message}`, 'error') } }      // Shell then opens the login page
 }
 
 function useOutside(ref, cb) {
@@ -73,7 +73,7 @@ function Sidebar({ open, close, portal, openHelp }) {
 
 const FAQ = {
   lawyer: [['How do I get new clients?', 'Citizens send requests from Find a Lawyer or after the AI assistant recommends you. New requests appear in Consultation Requests.'], ['What can I see of a case?', 'Only the problem description and the items the citizen agreed to share. If the citizen stops sharing, your access ends.'], ['When can I chat with a client?', 'After you accept the request. Documents the client shares in that chat are visible only to you.'], ['Why is my profile not public?', 'An administrator must approve your bar council details first.']],
-  admin: [['How do I verify a lawyer?', 'Open Lawyers, choose a pending lawyer, check the documents and approve or reject with a reason.'], ['Which sources does the AI use?', 'Only sources marked Verified in the Legal Knowledge Base.'], ['Where are actions recorded?', 'Every approval, suspension and source change is written to the Audit Log.']],
+  admin: [['How do I verify a lawyer?', 'Open Lawyers, choose a pending lawyer, check the documents and approve or reject with a reason.'], ['Which sources does the AI use?', 'The answer service is planned. It will use only sources marked Verified in the Legal Knowledge Base.'], ['Where are actions recorded?', 'Every approval, suspension and source change is written to the Audit Log.']],
 }
 export function HelpDialog({ open, onClose, portal = 'user' }) {
   return (
@@ -85,10 +85,10 @@ export function HelpDialog({ open, onClose, portal = 'user' }) {
         <div>
           <b style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}><BookOpen size={16} color="#0B7F57" />Common questions</b>
           {(FAQ[portal] || [['How do I ask a question?', 'Open “Ask AI Assistant”, describe what happened in your own words and answer the short follow-up questions.'],
-            ['Where do the answers come from?', 'Only from verified Pakistani legal sources. Every statement has a source tag (S1, S2) you can click to check.'],
+            ['Where do the answers come from?', 'The AI answer service is not connected yet, so the assistant shows a worked sample answer. When it is ready, every statement will cite a verified Pakistani source.'],
             ['Who can see my case?', 'Only you. A lawyer sees your case summary only after you give consent.'],
             ['How do I get a lawyer?', 'In the AI chat, Agent mode recommends verified lawyers for your problem; press Connect. If you already know your problem, use Find a Lawyer and send a request directly.'],
-            ['Where do I share documents?', 'Attach a document in the AI chat to see which sections apply and why. To share it with a lawyer, use the private chat in Messages after the lawyer accepts.']]).map(([q, a]) =>
+            ['Where do I share documents?', 'Keep your files in My Documents. To share one with a lawyer, use the private chat in Messages after the lawyer accepts.']]).map(([q, a]) =>
             <details key={q} className="faq"><summary>{q}</summary><p>{a}</p></details>)}
         </div>
         <div>
@@ -105,8 +105,8 @@ export function HelpDialog({ open, onClose, portal = 'user' }) {
 function Topbar({ openMobile, openCmd, openHelp, mobileOpen, portal }) {
   const navigate = useNavigate()
   const { me } = useAdmin(); const { user } = useSession(); const signOut = useSignOut()
-  const meta = portal === 'admin' && me ? { ...PORTALS.admin, user: me.name, role: me.role, email: me.email } : user ? { ...PORTALS[portal], user: user.fullName, email: user.email } : PORTALS[portal]; const base = '/' + portal; const settingsTo = portal === 'lawyer' ? '/lawyer/profile' : base + '/settings'
-  const short = portal === 'user' ? (user ? firstName(user.fullName) : 'Ali') : portal === 'admin' ? (me?.role === 'Super Admin' ? 'Super Admin' : meta.user) : meta.user.replace(/^Adv\. /, '')
+  const meta = portal === 'admin' && me ? { ...PORTALS.admin, user: me.name, role: me.role, email: me.email } : { ...PORTALS[portal], user: user.fullName, email: user.email }; const base = '/' + portal; const settingsTo = portal === 'lawyer' ? '/lawyer/profile' : base + '/settings'
+  const short = portal === 'user' ? firstName(user.fullName) : portal === 'admin' ? (me?.role === 'Super Admin' ? 'Super Admin' : meta.user) : meta.user.replace(/^Adv\. /, '')
   const [menu, setMenu] = useState(null)
   const { items: notifs, markRead, markAll } = useNotifs()
   const [logout, setLogout] = useState(false)
@@ -172,25 +172,48 @@ function Crumbs({ portal }) {
   )
 }
 
+// Until an administrator approves the licence, a lawyer can only complete the profile. The server refuses the rest too.
+const OPEN_BEFORE_APPROVAL = ['dashboard', 'profile', 'documents', 'settings', 'notifications']
+const WAIT = {
+  pending: ['Your licence is being checked', 'An administrator is reviewing your application. This page opens as soon as you are approved.'],
+  documents_requested: ['More documents are needed', 'An administrator asked for more documents. Read the message in Notifications, then upload them.'],
+  rejected: ['Your application was not approved', 'Read the reason in Notifications. You can upload corrected documents to be reviewed again.'],
+  suspended: ['Your account is suspended', 'Your profile is hidden and client work is paused. Contact the administrator for help.'],
+}
+export function NotApproved() {
+  const { user, reload } = useSession(); const s = user.lawyer?.verificationStatus || 'pending'
+  useEffect(() => { reload().catch(() => {}); const t = setInterval(() => reload().catch(() => {}), 30000); return () => clearInterval(t) }, [reload])
+  const [t, d] = WAIT[s] || WAIT.pending
+  return (
+    <div className="denied" role="status">
+      <span className="denied-ic"><ShieldCheck size={30} aria-hidden="true" /></span>
+      <h1>{t}</h1><p>{d}</p>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>{s !== 'suspended' && <Link to="/lawyer/documents" className="btn primary">My documents</Link>}<Link to="/lawyer/notifications" className="btn">Notifications</Link></div>
+    </div>
+  )
+}
+
 // admin pages the signed-in admin has no permission for show a clear message, also when the URL is typed directly
 function Guarded({ portal }) {
   const { can } = useAdmin(); const loc = useLocation()
   const mod = portal === 'admin' && ROUTE_MODULE[loc.pathname.split('/')[2]]
+  const { user } = useSession()
+  if (portal === 'lawyer' && user.lawyer?.verificationStatus !== 'approved' && !OPEN_BEFORE_APPROVAL.includes(loc.pathname.split('/')[2])) return <NotApproved />
   return mod && !can(mod) ? <AccessDenied /> : <Outlet />
 }
 
 // With the API running, a portal opens only for its own signed-in role; otherwise the login page.
 export default function Shell({ portal = 'user' }) {
-  const { mode, user } = useSession()
-  if (mode === 'checking') return <div style={{ padding: 40 }}><PageSkeleton /></div>
-  if (mode === 'api' && !user) return <Navigate to="/login" replace />
-  if (mode === 'api' && user.portal !== portal) return <Navigate to={PORTAL_HOME[user.portal]} replace />
-  return <PortalShell portal={portal} key={user?.id || 'demo'} />
+  const { status, user, left } = useSession(); const loc = useLocation()
+  if (status === 'checking') return <div style={{ padding: 40 }}><PageSkeleton /></div>
+  // after login the person returns to the page they asked for, except when they chose to log out
+  if (!user) return <Navigate to={portal === 'admin' ? '/admin/login' : '/login'} replace state={left ? null : { from: loc.pathname + loc.search }} />
+  if (user.portal !== portal) return <Navigate to={PORTAL_HOME[user.portal]} replace />
+  return <PortalShell portal={portal} key={user.id} />
 }
 
 function PortalShell({ portal }) {
-  const { mode } = useSession()
-  const Admin = portal === 'admin' ? AdminProvider : Fragment
+  const Admin = portal === 'admin' ? AdminProvider : ConsultProvider      // admins have no private chats
   const [mobile, setMobile] = useState(false)
   const loc = useLocation()
   const [cmd, setCmd] = useState(false)
@@ -222,7 +245,7 @@ function PortalShell({ portal }) {
     return () => clearTimeout(t)
   }, [loc.pathname])
   return (
-    <ConsultProvider><NotifProvider portal={portal}><Admin>
+    <NotifProvider portal={portal}><Admin>
     <MotionConfig reducedMotion={reduce ? 'always' : 'user'}>
     <div className="app">
       <a href="#main" className="skip">Skip to main content</a>
@@ -241,12 +264,12 @@ function PortalShell({ portal }) {
               <Guarded portal={portal} />
             </motion.div>
           </AnimatePresence>
-          <footer className="app-foot"><ShieldCheck size={14} aria-hidden="true" />Legal information only. It does not replace advice from a qualified lawyer. {mode === 'api' ? 'Your data is stored securely on the server.' : 'Prototype with sample data.'}</footer>
+          <footer className="app-foot"><ShieldCheck size={14} aria-hidden="true" />Legal information only. It does not replace advice from a qualified lawyer. Your data is stored securely on the server.</footer>
         </main>
       </div>
       </div>
     </div>
     </MotionConfig>
-    </Admin></NotifProvider></ConsultProvider>
+    </Admin></NotifProvider>
   )
 }

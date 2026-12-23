@@ -2,24 +2,20 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, Clock, Video, MapPin, Plus, Info, Wallet } from 'lucide-react'
 import { PageHeader, Btn, Badge, Modal, Field, Confirm, useToast, Empty, PageSkeleton } from '../../components/ui'
-import { useApiMode } from '../../components/session'
 import { useConsults } from '../../components/consults'
 import { api } from '../../lib/api'
 import { apptFromApi } from '../lawyer/Practice'
 
-const NEED_API = <div className="card"><Empty kind="folder" title="Available with the server" text="Start the back end (see MONGODB_SETUP.md) to book and track real appointments and payments." /></div>
-
 /* Citizen: appointments with lawyers whose consultation request was accepted (book, view, cancel). */
 export function UserAppointments() {
-  const apiMode = useApiMode(); const toast = useToast()
+  const toast = useToast()
   const { list: consults } = useConsults()
   const accepted = consults.filter(c => c.status === 'Accepted')
   const [rows, setRows] = useState(null)
   const [form, setForm] = useState(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const [cancel, setCancel] = useState(null)
-  const load = () => api.get('/appointments?limit=100').then(r => setRows(r.items.map(apptFromApi))).catch(e => { setRows([]); toast(e.message, 'error') })
-  useEffect(() => { if (apiMode) load() }, [apiMode])
-  if (!apiMode) return <><PageHeader title="My Appointments" desc="Meetings with your lawyers." />{NEED_API}</>
+  const load = () => api.all('/appointments').then(r => setRows(r.items.map(apptFromApi))).catch(e => { setRows([]); toast(e.message, 'error') })
+  useEffect(() => { load() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   const book = async () => {
     if (!form.when) return setErr('Choose a date and time.')
     setBusy(true); setErr('')
@@ -60,11 +56,10 @@ const LABEL = { succeeded: ['Paid', 'success'], initiated: ['Not paid yet', 'war
 
 /* Citizen: payment history. Amounts come from the server; nothing is marked paid without the payment provider. */
 export function UserPayments() {
-  const apiMode = useApiMode(); const toast = useToast()
+  const toast = useToast()
   const [rows, setRows] = useState(null)
-  const load = () => api.get('/payments?limit=100').then(r => setRows(r.items)).catch(e => { setRows([]); toast(e.message, 'error') })
-  useEffect(() => { if (apiMode) load() }, [apiMode])
-  if (!apiMode) return <><PageHeader title="Payment History" desc="Fees for your consultations." />{NEED_API}</>
+  const load = () => api.all('/payments').then(r => setRows(r.items)).catch(e => { setRows([]); toast(e.message, 'error') })
+  useEffect(() => { load() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <PageHeader title="Payment History" desc="Fees for your consultations and appointments." />

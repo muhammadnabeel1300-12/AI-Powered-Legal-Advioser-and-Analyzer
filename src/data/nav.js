@@ -1,9 +1,9 @@
 import { Bot, Bell, LayoutDashboard, BarChart3, Users, Scale, Briefcase, Cpu, Library, FileBarChart, ScrollText, Settings, FolderOpen, MessageSquare, Inbox, UserRound, FileCheck2, CalendarDays, Flag, UserCog, Home, MessageCircle, SearchCheck, FileText, Wallet, Star, UserCheck, Activity, ClipboardCheck } from 'lucide-react'
 
 export const PORTALS = {
-  user: { label: 'Citizen Portal', user: 'Muhammad Ali', role: 'Citizen', email: 'ali@example.com' },
-  lawyer: { label: 'Lawyer Portal', user: 'Adv. Sana Imtiaz', role: 'Lawyer', email: 'sana@example.com' },
-  admin: { label: 'Admin Portal', user: 'Hamza Rauf', role: 'Administrator', email: 'admin@example.com' },
+  user: { label: 'Citizen Portal', role: 'Citizen' },
+  lawyer: { label: 'Lawyer Portal', role: 'Lawyer' },
+  admin: { label: 'Admin Portal', role: 'Administrator' },
 }
 
 // Sidebar items follow the reference picture. Items with side: false are left out of the sidebar

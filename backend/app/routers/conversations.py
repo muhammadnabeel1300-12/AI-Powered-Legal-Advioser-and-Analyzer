@@ -6,10 +6,11 @@ from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
 from ..db import get_db
-from ..deps import citizen, current_user, verified_lawyer
-from ..schema import APPT_MODE, CONV_SOURCE, SHARE_ITEMS
+from ..deps import citizen, current_user, must_be_approved, verified_lawyer
+from ..schema import APPT_MODE, CONV_SOURCE, CONV_STATUS, SHARE_ITEMS
 from ..services.activity import audit, notify
-from ..utils import Page, found, now, oid, out, paged
+from ..utils import Page, found, now, oid, one_of, out, paged
+from .lawyers import LISTED
 
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
@@ -55,10 +56,13 @@ def _decorate(db: Database, rows: list[dict]) -> list[dict]:
 def request_consultation(body: RequestIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
     if body.source not in CONV_SOURCE or any(i not in SHARE_ITEMS for i in body.sharedItems) or (body.preferredMode and body.preferredMode not in APPT_MODE):
         raise HTTPException(422, "Check the request details")
-    lp = found(db.lawyers.find_one({"_id": oid(body.lawyerId, "Lawyer"), "verificationStatus": "approved"}), "Lawyer")
+    lp = found(db.lawyers.find_one({"_id": oid(body.lawyerId, "Lawyer"), **LISTED}), "Lawyer")
+    found(db.users.find_one({"_id": lp["userId"], "status": "active", "deletedAt": None}, {"_id": 1}), "Lawyer")
+    if lp.get("acceptingRequests") is False:
+        raise HTTPException(409, "This lawyer is not taking new requests at the moment. Please choose another lawyer.")
     case_id = None
     if body.caseId:
-        c = db.cases.find_one({"ownerId": user["_id"], "$or": [{"caseNumber": body.caseId.upper()}] + ([{"_id": oid(body.caseId)}] if len(body.caseId) == 24 else [])})
+        c = db.cases.find_one({"ownerId": user["_id"], "deletedAt": None, "$or": [{"caseNumber": body.caseId.upper()}] + ([{"_id": oid(body.caseId)}] if len(body.caseId) == 24 else [])})
         case_id = found(c, "Case")["_id"]
     t = now()
     doc = {"citizenId": user["_id"], "lawyerId": lp["_id"], "participants": [user["_id"], lp["userId"]], "status": "pending",
@@ -77,9 +81,9 @@ def request_consultation(body: RequestIn, user: dict = Depends(citizen), db: Dat
 @router.get("")
 def my_conversations(p: Page = Depends(), status: str | None = None, user: dict = Depends(current_user), db: Database = Depends(get_db)):
     q: dict = {"participants": user["_id"]}
-    if status:
+    if one_of(status, CONV_STATUS):
         q["status"] = status
-    rows = list(db.conversations.find(q).sort("updatedAt", -1).skip(p.skip).limit(p.limit))
+    rows = list(db.conversations.find(q).sort([("updatedAt", -1), ("_id", 1)]).skip(p.skip).limit(p.limit))
     return paged(_decorate(db, rows), db.conversations.count_documents(q), p)
 
 
@@ -145,8 +149,20 @@ def revoke_consent(conv_id: str, user: dict = Depends(citizen), db: Database = D
     return {"revoked": True}
 
 
+@router.post("/{conv_id}/consent/grant")
+def grant_consent(conv_id: str, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+    """The citizen shares again after stopping."""
+    conv = _mine(db, user, conv_id)
+    if conv["status"] != "accepted":
+        raise HTTPException(409, "You can share only while the consultation is open")
+    db.conversations.update_one({"_id": conv["_id"]}, {"$set": {"consent.revokedAt": None, "consent.grantedAt": now(), "updatedAt": now()}})
+    audit(db, user, "conversation.consent_grant", "conversation", "conversation", conv["_id"])
+    return {"revoked": False}
+
+
 @router.post("/{conv_id}/messages", status_code=201)
 def send_message(conv_id: str, body: MessageIn, user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    must_be_approved(db, user)
     conv = _mine(db, user, conv_id)
     if conv["status"] != "accepted":
         raise HTTPException(409, "Messages open after the lawyer accepts your request.")

@@ -61,4 +61,4 @@ Error messages are short sentences and never echo the submitted values.
 ## Known limits (honest list)
 - Per-IP rate limits are kept in memory per process; with several API processes, move them to a shared store.
 - E-mail/SMS delivery, a payment gateway and the RAG answer service are not connected yet.
-- The demo "Login as Admin" button only appears when the API reports `APP_ENV=development`.
+- Administrators sign in at `/admin/login`. There is no public sign-up for them.

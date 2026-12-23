@@ -10,8 +10,9 @@ from pymongo.errors import DuplicateKeyError, PyMongoError, ServerSelectionTimeo
 
 from . import db as database
 from .config import settings
-from .routers import admin, ai, appointments, auth, cases, conversations, documents, lawyers, notifications, payments, reviews, users
+from .routers import admin, ai, appointments, auth, cases, conversations, documents, kb, lawyers, notifications, payments, reviews, users
 from .schema import ensure_schema, seed_rbac
+from .services.admin_setup import ensure_initial_admin
 from .utils import now
 
 log = logging.getLogger("uvicorn.error")
@@ -25,8 +26,13 @@ async def lifespan(_: FastAPI):
         ensure_schema(db)            # idempotent: collections, validators, indexes
         seed_rbac(db, now())         # roles and permissions reference data
         log.info("MongoDB ready: %s", settings.mongodb_db)
+        try:
+            if ensure_initial_admin(db, settings.initial_admin_email, settings.initial_admin_password, settings.initial_admin_name):
+                log.warning("First Super Admin created from INITIAL_ADMIN_EMAIL. Now remove INITIAL_ADMIN_PASSWORD from .env.")
+        except ValueError as e:
+            log.error("INITIAL_ADMIN_PASSWORD was refused, no Super Admin created: %s", e)
     except ServerSelectionTimeoutError:
-        log.error("MongoDB is not reachable at %s. Start the MongoDB service.", settings.mongodb_uri)
+        log.error("MongoDB is not reachable at %s. Start the MongoDB service.", settings.mongodb_host)
     yield
     database.close()
 
@@ -84,15 +90,14 @@ async def db_error(_: Request, e: PyMongoError):
     return JSONResponse({"detail": "Something went wrong. Please try again."}, 500)
 
 
-for r in (auth, users, lawyers, cases, documents, conversations, appointments, ai, payments, notifications, reviews, admin):
+for r in (auth, users, lawyers, cases, documents, conversations, appointments, ai, payments, notifications, reviews, admin, kb):
     app.include_router(r.router)
 
 
 @app.get("/api/health", tags=["system"])
 def health():
     try:
-        info = database.ping()
-        return {"ok": True, "env": settings.app_env, "database": info["database"], "mongodb": info["server"],
-                "paymentGateway": bool(settings.payment_provider), "aiGeneration": "client-prototype"}
+        database.ping()
+        return {"ok": True, "env": settings.app_env, "paymentGateway": bool(settings.payment_provider), "aiGeneration": "client-prototype"}
     except PyMongoError:
-        return JSONResponse({"ok": False, "env": settings.app_env, "database": settings.mongodb_db, "detail": "MongoDB not reachable"}, 503)
+        return JSONResponse({"ok": False, "env": settings.app_env, "detail": "The database is not reachable"}, 503)

@@ -2,67 +2,43 @@ import { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Upload, FileText, Download, Trash2, Bot, Lock, Info, AlertTriangle } from 'lucide-react'
 import { PageHeader, Btn, Badge, Confirm, SearchBox, RowAction, useToast, Empty, PageSkeleton } from '../../components/ui'
-import { useApiMode } from '../../components/session'
-import { api } from '../../lib/api'
+import { api, sizeLabel } from '../../lib/api'
+import { saveDocument } from '../../lib/files'
+import { checkFile, MAX_MB } from '../../lib/validate'
 
 /* My Documents: the citizen's own files. Private to the citizen; a lawyer sees a file only if the citizen shares it in the private chat. */
-const KEY = 'ala-my-docs'
-const SEED = [
-  { id: 'MD-1', name: 'Rent_Agreement_2024.pdf', size: 1258291, date: '02 Nov 2026', where: 'Checked in AI chat' },
-  { id: 'MD-2', name: 'Eviction_Notice_Photo.jpg', size: 2936012, date: '04 Nov 2026', where: 'Shared in chat with Adv. Daniyal Qureshi' },
-  { id: 'MD-3', name: 'Nikah_Nama_Scan.pdf', size: 3565158, date: '28 Oct 2026', where: 'Uploaded' },
-  { id: 'MD-4', name: 'Rent_Receipts_Q3.pdf', size: 838860, date: '20 Oct 2026', where: 'Uploaded' },
-]
-const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || SEED } catch { return SEED } }
-const save = l => { try { localStorage.setItem(KEY, JSON.stringify(l)) } catch { /* storage unavailable */ } }
-const MAX_MB = 5
-const sizeOf = b => b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`
-const today = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-
 const WHERE = { chat: 'Shared in a private chat', ai_analysis: 'Checked in AI chat', verification: 'Verification document', case: 'Attached to a case' }
 const fromApi = d => ({ id: d.id, name: d.fileName, size: d.sizeBytes, date: new Date(d.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
   where: d.sharedWith?.length ? 'Shared in a private chat' : WHERE[d.purpose] || 'Uploaded' })
 
 export function MyDocuments() {
-  const apiMode = useApiMode()
-  const [list, setList] = useState(() => apiMode ? [] : load())
-  const [loading, setLoading] = useState(apiMode)
+  const [list, setList] = useState([])
+  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [q, setQ] = useState('')
   const [err, setErr] = useState('')
   const [del, setDel] = useState(null)
   const input = useRef(); const toast = useToast()
   useEffect(() => {
-    if (!apiMode) return
-    api.get('/documents?limit=100').then(r => setList(r.items.map(fromApi))).catch(e => setErr(e.message)).finally(() => setLoading(false))
-  }, [apiMode])
-  const set = l => { setList(l); if (!apiMode) save(l) }
+    api.all('/documents').then(r => setList(r.items.map(fromApi))).catch(e => setErr(e.message)).finally(() => setLoading(false))
+  }, [])
   const add = async files => {
     setErr('')
     const ok = []
     for (const f of files) {
-      if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) { setErr(`${f.name}: use a PDF, JPG or PNG file.`); continue }
-      if (f.size > MAX_MB * 1048576) { setErr(`${f.name} is larger than ${MAX_MB} MB. Choose a smaller file.`); continue }
-      if (apiMode) {
-        setBusy(true)
-        try { ok.push(fromApi(await api.upload('/documents', f, { purpose: 'personal' }))) } catch (e) { setErr(`${f.name}: ${e.message}`) }
-        setBusy(false)
-      } else ok.push({ id: 'MD-' + Date.now() + ok.length, name: f.name, size: f.size, date: today(), where: 'Uploaded' })
+      const er = checkFile(f); if (er) { setErr(er); continue }
+      setBusy(true)
+      try { ok.push(fromApi(await api.upload('/documents', f, { purpose: 'personal' }))) } catch (e) { setErr(`${f.name}: ${e.message}`) }
+      setBusy(false)
     }
-    if (ok.length) { setList(l => { const n = [...ok, ...l]; if (!apiMode) save(n); return n }); toast(`${ok.length} file${ok.length > 1 ? 's' : ''} uploaded`) }
+    if (ok.length) { setList(l => [...ok, ...l]); toast(`${ok.length} file${ok.length > 1 ? 's' : ''} uploaded`) }
     if (input.current) input.current.value = ''
   }
   const remove = async d => {
-    if (apiMode) { try { await api.del(`/documents/${d.id}`) } catch (e) { toast(e.message, 'error'); return } }
-    set(list.filter(x => x.id !== d.id)); toast('Document deleted'); setDel(null)
+    try { await api.del(`/documents/${d.id}`) } catch (e) { toast(e.message, 'error'); return }
+    setList(l => l.filter(x => x.id !== d.id)); toast('Document deleted'); setDel(null)
   }
-  const download = async d => {
-    if (apiMode) {
-      try { const blob = await api.blob(`/documents/${d.id}/download`); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = d.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }
-      catch (e) { toast(e.message, 'error') }
-      return
-    }
-    const blob = new Blob([`${d.name}\n\nSample file from the prototype. Real files will be kept in secure storage when the back end is built.`], { type: 'text/plain' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = d.name.replace(/\.\w+$/, '') + '.txt'; a.click(); URL.revokeObjectURL(a.href) }
+  const download = async d => { try { await saveDocument(d.id, d.name) } catch (e) { toast(e.message, 'error') } }
   const shown = list.filter(d => d.name.toLowerCase().includes(q.trim().toLowerCase()))
   return (
     <>
@@ -83,7 +59,7 @@ export function MyDocuments() {
           shown.map(d => (
             <div key={d.id} className="doc-row">
               <span className="ico"><FileText size={18} /></span>
-              <div className="grow"><b>{d.name}</b><span>{sizeOf(d.size)} · {d.date}</span></div>
+              <div className="grow"><b>{d.name}</b><span>{sizeLabel(d.size)} · {d.date}</span></div>
               <Badge tone={d.where.startsWith('Shared') ? 'success' : ''}>{d.where}</Badge>
               <div className="row-acts">
                 <Link to="/user/advisor" className="ra" aria-label={`Check ${d.name} in AI chat`} title="Check in AI chat"><Bot size={16} /></Link>
@@ -94,7 +70,7 @@ export function MyDocuments() {
       </div>
       <p className="muted" style={{ fontSize: 12.5, marginTop: 12, display: 'flex', gap: 6, alignItems: 'center' }}><Info size={14} />To see which law sections apply to a document, attach it in AI Chat.</p>
       <Confirm open={!!del} onClose={() => setDel(null)} danger title="Delete this document?" confirmLabel="Delete"
-        body={del && `${del.name} will be removed from My Documents. Copies already shared in a lawyer chat stay in that chat.`}
+        body={del && `${del.name} will be removed from My Documents. A lawyer you shared it with can no longer open it.`}
         onConfirm={() => remove(del)} />
     </>
   )

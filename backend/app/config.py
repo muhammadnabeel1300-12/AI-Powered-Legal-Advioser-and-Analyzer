@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     refresh_cookie: str = "ala_rt"
 
     cors_origins: str = "http://localhost:5173,http://localhost:4173"
+    storage_provider: str = "local"              # local (files on disk) | gridfs (inside MongoDB, for hosts whose disk is wiped)
     upload_dir: str = "./uploads"
     outbox_dir: str = "./outbox"                 # e-mail/SMS are planned; codes are written here as text files
     max_upload_mb: int = 5
@@ -30,7 +31,21 @@ class Settings(BaseSettings):
     max_failed_logins: int = 5
     lock_minutes: int = 15
 
+    # first Super Admin, created once at start-up when the database has none (then remove the password from .env)
+    initial_admin_email: str = ""
+    initial_admin_password: str = ""
+    initial_admin_name: str = "Super Admin"
+
+    # How many reverse proxies append to X-Forwarded-For in front of the API (0 = none, use the socket address).
+    # Too low: all visitors share one rate limit. Too high: a visitor can choose the address we see.
+    trusted_proxy_hops: int = 0
+
     payment_provider: str = ""                   # empty = no gateway configured; payments stay "initiated"
+
+    @property
+    def mongodb_host(self) -> str:
+        """The server name only. The full address can hold a password, so it is never logged or printed."""
+        return self.mongodb_uri.split("://", 1)[-1].rsplit("@", 1)[-1].split("/", 1)[0].split("?", 1)[0]
 
     @property
     def is_production(self) -> bool:
@@ -38,6 +53,9 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+if settings.storage_provider not in ("local", "gridfs"):
+    raise RuntimeError("STORAGE_PROVIDER must be local or gridfs")
 
 if len(settings.jwt_secret) < 32:
     raise RuntimeError("JWT_SECRET is missing or shorter than 32 characters. Run backend/setup.ps1 or set it in backend/.env")

@@ -4,13 +4,12 @@ import { ArrowRight, Bot, MessageCircle, BadgeCheck, MapPin, Star, Plus, Papercl
 import { RobotArt } from '../../components/Art'
 import { Btn, Badge, Illustration, useToast, Expand, Modal, Logo, Drawer, Confirm } from '../../components/ui'
 import { useNavigate } from 'react-router-dom'
-import { checkFile } from './Other'
+import { checkFile } from '../../lib/validate'
 import { ConsultFlow, ReqBtn } from './Lawyers'
 import { useLawyers } from '../../components/directory'
-import { useApiMode } from '../../components/session'
 import { api } from '../../lib/api'
 
-// top verified tenancy lawyers (from the server in API mode, sample list in demo mode)
+// top verified property lawyers (from the server)
 const topRecs = list => list.filter(l => l.status === 'Verified' && l.spec === 'Property Disputes').sort((a, b) => b.rating - a.rating).slice(0, 3)
 
 const FOLLOW = [
@@ -83,7 +82,7 @@ function Guidance({ onDone, toast, onSrc, instant, onExplain, onConnect, nav, pr
   const reveal = node => <AnimatePresence>{step >= 1 && <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>{node}</motion.div>}</AnimatePresence>
   return (
     <div className="msg-a">
-      <div className="who"><Logo size={22} />AI Legal Assistant<Badge tone="info" icon={Bot}>Agent mode</Badge><Badge tone="success" icon={ShieldCheck}>Citations verified</Badge></div>
+      <div className="who"><Logo size={22} />AI Legal Assistant<Badge tone="info" icon={Bot}>Agent mode</Badge><Badge tone="warning" icon={AlertTriangle}>Sample answer</Badge></div>
       <AgentSteps instant={instant} />
       <div className="ans-block ans-sum"><h5 style={{ color: 'var(--text-2)' }}><Sparkles size={13} />Legal summary</h5><Stream text={SUMMARY} instant={instant} onSrc={onSrc} onDone={() => setStep(1)} /></div>
       {reveal(<div className="ans-block ans-law"><h5><ScrollText size={13} />Resources found for your case ({RES.length})</h5>
@@ -148,18 +147,8 @@ function DocReview({ name, onSrc }) {
   )
 }
 
-// Previous conversations: saved on this device (localStorage) until the back end stores them per account.
-const CKEY = 'ala-ai-convs'
+// Previous conversations: stored per account in MongoDB (ai_sessions + ai_messages)
 const DAY = 86400000
-const seedConvs = () => { const now = Date.now(); return [
-  { id: 'c-seed-1', title: 'Landlord notice to vacate', at: now - 2 * 3600e3, mode: 'agent', area: 'Property · Tenancy & eviction', first: 'My landlord told me to leave my shop in a week', facts: FOLLOW.map(f => f.fact), fu: 1, phase: 'guidance',
-    msgs: [{ r: 'u', t: 'My landlord told me to leave my shop in a week' }, { r: 'a', k: 'q', i: 0 }, { r: 'u', t: 'Yes, written · 3+ years' }, { r: 'a', k: 'q', i: 1 }, { r: 'u', t: 'Verbal notice only' }, { r: 'a', k: 'g' }] },
-  { id: 'c-seed-2', title: 'Document check: Rent_Agreement_2024.pdf', at: now - DAY - 3 * 3600e3, mode: 'agent', area: 'Property · Tenancy & eviction', first: '', facts: [], fu: 0, phase: 'idle',
-    msgs: [{ r: 'u', t: 'Please check this document.', file: 'Rent_Agreement_2024.pdf' }, { r: 'a', k: 'd', name: 'Rent_Agreement_2024.pdf' }] },
-  { id: 'c-seed-3', title: 'Bail question (outside scope)', at: now - 4 * DAY, mode: 'chat', area: 'Property · Tenancy & eviction', first: '', facts: [], fu: 0, phase: 'idle',
-    msgs: [{ r: 'u', t: 'Can I get bail for my brother?' }, { r: 'a', k: 'c', t: 'This question is about criminal law, which this platform does not cover. I can only help with Pakistani property and family law, so I will not answer it. Please speak to a qualified criminal lawyer about this matter.' }] },
-] }
-const loadConvs = () => { try { const v = JSON.parse(localStorage.getItem(CKEY) || 'null'); return Array.isArray(v) ? v : seedConvs() } catch { return seedConvs() } }
 const titleOf = msgs => { const u = msgs.find(m => m.r === 'u'); if (!u) return 'New conversation'; const t = u.file && /check this document/i.test(u.t) ? `Document check: ${u.file}` : u.t; return t.length > 44 ? t.slice(0, 42).trimEnd() + '…' : t }
 const sameDay = (a, b) => a.toDateString() === b.toDateString()
 const groupOf = at => { const d = new Date(at), n = new Date(); if (sameDay(d, n)) return 'Today'; if (sameDay(d, new Date(n - DAY))) return 'Yesterday'; return n - d < 7 * DAY ? 'Previous 7 days' : 'Older' }
@@ -210,8 +199,7 @@ const fromServer = s => ({ id: s.id, title: s.title, renamed: true, at: new Date
   msgs: s.messages.map(m => m.display || (m.role === 'user' ? { r: 'u', t: m.content } : { r: 'a', k: 'c', t: m.content })) })
 
 export default function Advisor() {
-  const apiMode = useApiMode()
-  const fileRef = useRef(null)          // the real File for the attachment (uploaded in API mode)
+  const fileRef = useRef(null)          // the real File for the attachment (uploaded when the message is sent)
   const server = useRef({})             // local conversation id -> { sid, ids: [server message ids] }
   const syncing = useRef(false)
   const [kick, setKick] = useState(0)
@@ -221,7 +209,7 @@ export default function Advisor() {
   const [fu, setFu] = useState(0)
   const [text, setText] = useState('')
   const [file, setFile] = useState(null)
-  const [convs, setConvs] = useState(() => apiMode ? [] : loadConvs())
+  const [convs, setConvs] = useState([])
   const [activeId, setActiveId] = useState(null)
   const [histOpen, setHistOpen] = useState(false)
   const [delConv, setDelConv] = useState(null)
@@ -235,18 +223,16 @@ export default function Advisor() {
   const end = useRef(null); const toast = useToast(); const nav = useNavigate()
   useEffect(() => { const box = end.current?.closest('.chat-scroll'); if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }) }, [msgs, phase, fu])
   const hasGuidance = msgs.some(m => m.k === 'g')
-  useEffect(() => { if (!apiMode) try { localStorage.setItem(CKEY, JSON.stringify(convs)) } catch { /* storage unavailable */ } }, [convs])
-  // API mode: previous conversations come from MongoDB (ai_sessions + ai_messages), only this account's
+  // only this account's conversations
   useEffect(() => {
-    if (!apiMode) return
     api.get('/ai/sessions?limit=30').then(r => Promise.all(r.items.map(x => api.get(`/ai/sessions/${x.id}`)))).then(full => {
       full.forEach(x => { server.current[x.id] = { sid: x.id, ids: x.messages.map(m => m.id) } })
       setConvs(full.map(fromServer))
     }).catch(e => toast(e.message, 'error'))
-  }, [apiMode])
-  // API mode: push new messages of the open conversation, then its title / mode / state
+  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  // push new messages of the open conversation, then its title / mode / state
   useEffect(() => {
-    if (!apiMode || !activeId || syncing.current) return
+    if (!activeId || syncing.current) return
     const c = convs.find(x => x.id === activeId); if (!c || phase === 'typing') return
     const rec = server.current[c.id]
     if (rec && rec.ids.length >= c.msgs.length && rec.title === c.title && rec.state === JSON.stringify([c.mode, c.area, c.first, c.facts, c.fu, c.phase])) return
@@ -263,7 +249,7 @@ export default function Advisor() {
       r.title = c.title; r.state = JSON.stringify([c.mode, c.area, c.first, c.facts, c.fu, c.phase])
     })().catch(e => toast(`Could not save this conversation: ${e.message}`, 'error')).finally(() => { syncing.current = false; setKick(k => k + 1) })
   }, [convs, activeId, phase, kick])
-  const vote = (i, helpful) => { const id = server.current[activeId]?.ids[i]; if (apiMode && id) api.post(`/ai/messages/${id}/feedback`, { helpful }).catch(() => {}) }
+  const vote = (i, helpful) => { const id = server.current[activeId]?.ids[i]; if (id) api.post(`/ai/messages/${id}/feedback`, { helpful }).catch(() => {}) }
   // save the current conversation whenever it changes (not while the assistant is still typing)
   useEffect(() => {
     if (skipSave.current) { skipSave.current = false; return }
@@ -282,7 +268,7 @@ export default function Advisor() {
   }
   const renameConv = (id, title) => setConvs(cs => cs.map(c => c.id === id ? { ...c, title, renamed: true } : c))
   const removeConv = async c => {
-    if (apiMode && server.current[c.id]) { try { await api.del(`/ai/sessions/${server.current[c.id].sid}`) } catch (e) { toast(e.message, 'error'); return } delete server.current[c.id] }
+    if (server.current[c.id]) { try { await api.del(`/ai/sessions/${server.current[c.id].sid}`) } catch (e) { toast(e.message, 'error'); return } delete server.current[c.id] }
     setConvs(cs => cs.filter(x => x.id !== c.id))
     if (c.id === activeId) { skipSave.current = true; setMsgs([]); setPhase('idle'); setFu(0); setFacts([]); setFirst(''); setMode('agent'); setActiveId(null) }
     toast('Conversation deleted', 'info')
@@ -297,7 +283,7 @@ export default function Advisor() {
     if (phase === 'typing') return
     if (file) {  // document attached in the AI chat -> applicable sections and why
       let docId
-      if (apiMode && fileRef.current) {   // the file goes to My Documents (private); only its id is linked to the chat
+      if (fileRef.current) {   // the file goes to My Documents (private); only its id is linked to the chat
         try { docId = (await api.upload('/documents', fileRef.current, { purpose: 'ai_analysis' })).id } catch (e) { toast(e.message, 'error'); return }
         fileRef.current = null
       }

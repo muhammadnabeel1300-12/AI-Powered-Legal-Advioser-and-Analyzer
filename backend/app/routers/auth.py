@@ -1,19 +1,23 @@
-﻿"""Registration, login, refresh, logout, account verification and password reset (UC-01, FR-01..FR-05)."""
+"""Registration, login, refresh, logout, account verification and password reset (UC-01, FR-01..FR-05)."""
 from datetime import timedelta
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, EmailStr, Field, field_validator
+from pymongo import ReturnDocument
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
 from ..config import settings
 from ..db import get_db
 from ..deps import client_info, current_user
-from ..schema import BAR_COUNCILS, LEGAL_AREAS
-from ..security import DUMMY_HASH, check_password, hash_password, password_problem, rate_limit
+from ..schema import BAR_COUNCILS, LEGAL_AREAS, VERIF_DOC_KINDS
+from ..security import DUMMY_HASH, check_password, hash_password, new_refresh_token, password_problem, rate_limit, token_hash
 from ..services import auth_service as A
 from ..services.activity import audit, notify_admins
+from ..services.applications import attach_to_application
+from ..services.platform import platform
 from ..utils import now
+from .documents import store_document
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 WRONG = "The email, phone number or password is not correct. Check them and try again."
@@ -141,7 +145,10 @@ def _insert_user(db: Database, doc: dict) -> dict:
     try:
         doc["_id"] = db.users.insert_one(doc).inserted_id
     except DuplicateKeyError as e:
-        what = "phone number" if "phone" in str(e) else "email"
+        field = next(iter((e.details or {}).get("keyPattern", {})), "email")
+        what = "phone number" if field == "phone" else "email"
+        if db.users.find_one({field: doc[field], "deletedAt": {"$ne": None}}, {"_id": 1}):
+            raise HTTPException(409, f"This {what} belongs to a closed account. Use another one or contact support.")
         raise HTTPException(409, f"An account with this {what} already exists. Log in or reset your password.")
     return doc
 
@@ -149,6 +156,8 @@ def _insert_user(db: Database, doc: dict) -> dict:
 @router.post("/register/citizen", status_code=201, dependencies=[Depends(rate_limit("register", 10, 600))])
 def register_citizen(body: CitizenIn, request: Request, db: Database = Depends(get_db)):
     """Citizens can use the platform at once (no verification step), and may verify their e-mail later."""
+    if not platform(db)["citizenSignup"]:
+        raise HTTPException(403, "New citizen registrations are closed at the moment. Please try again later.")
     user = _insert_user(db, _new_user(body, "citizen", "active"))
     audit(db, user, "user.register", "auth", "user", user["_id"], {"role": "citizen"}, client_info(request))
     return {"user": A.public_user(db, user), "verification": A.send_code(db, user, "verify_account")}
@@ -157,6 +166,8 @@ def register_citizen(body: CitizenIn, request: Request, db: Database = Depends(g
 @router.post("/register/lawyer", status_code=201, dependencies=[Depends(rate_limit("register", 10, 600))])
 def register_lawyer(body: LawyerIn, request: Request, db: Database = Depends(get_db)):
     """Lawyer: account (pending code) + professional profile (pending admin approval) + verification request."""
+    if not platform(db)["lawyerSignup"]:
+        raise HTTPException(403, "New lawyer applications are closed at the moment. Please try again later.")
     if db.lawyers.find_one({"barCouncil": body.barCouncil, "enrolmentNo": body.enrolmentNo.upper()}):
         raise HTTPException(409, "This enrolment number is already registered with this bar council.")
     user = _insert_user(db, _new_user(body, "lawyer", "pending_verification"))
@@ -167,7 +178,10 @@ def register_lawyer(body: LawyerIn, request: Request, db: Database = Depends(get
               "experienceYears": body.experienceYears, "city": body.city, "languages": body.languages,
               "consultationFee": {"amount": body.consultationFee, "currency": "PKR"}, "feeRange": None, "bio": None,
               "verificationStatus": "pending", "verifiedAt": None, "ratingAvg": 0.0, "reviewCount": 0, "createdAt": t, "updatedAt": t}
-        lp["_id"] = db.lawyers.insert_one(lp).inserted_id
+        try:
+            lp["_id"] = db.lawyers.insert_one(lp).inserted_id
+        except DuplicateKeyError:
+            raise HTTPException(409, "This enrolment number is already registered with this bar council.")
         db.lawyer_verifications.insert_one({"lawyerId": lp["_id"], "status": "submitted", "documents": [], "decisions": [], "createdAt": t, "updatedAt": t})
     except Exception:
         db.users.delete_one({"_id": user["_id"]})          # no half-created lawyer (standalone server: no transactions)
@@ -176,7 +190,27 @@ def register_lawyer(body: LawyerIn, request: Request, db: Database = Depends(get
     audit(db, user, "lawyer.register", "lawyer", "lawyer", lp["_id"], {"barCouncil": body.barCouncil}, client_info(request))
     notify_admins(db, "lawyers.verify", "verification", "New lawyer registration", f"{body.fullName} ({body.barCouncil}) is waiting for review.",
                   f"/admin/lawyers/{lp['_id']}")
-    return {"user": A.public_user(db, user), "verification": A.send_code(db, user, "verify_account")}
+    ticket = new_refresh_token()          # lets the sign-up form attach licence files without signing the lawyer in
+    db.auth_tokens.insert_one({"userId": user["_id"], "purpose": "registration_upload", "tokenHash": token_hash(ticket), "attempts": 0,
+                               "expiresAt": t + timedelta(minutes=30), "usedAt": None, "revokedAt": None, "createdAt": t})
+    return {"user": A.public_user(db, user), "verification": A.send_code(db, user, "verify_account"), "uploadToken": ticket}
+
+
+@router.post("/register/lawyer/documents", status_code=201, dependencies=[Depends(rate_limit("reg-docs", 40, 600))])
+async def registration_document(file: UploadFile = File(...), uploadToken: str = Form(..., max_length=200), kind: str = Form("other"),
+                                db: Database = Depends(get_db)):
+    """One licence or identity file for the application that was just made (ticket valid 30 minutes, at most 10 files)."""
+    if kind not in VERIF_DOC_KINDS:
+        raise HTTPException(422, "Unknown document type")
+    tok = db.auth_tokens.find_one_and_update({"tokenHash": token_hash(uploadToken), "purpose": "registration_upload", "revokedAt": None,
+                                              "expiresAt": {"$gt": now()}, "attempts": {"$lt": 10}}, {"$inc": {"attempts": 1}})
+    if not tok:
+        raise HTTPException(401, "The upload time has ended. Log in and add the file under Documents.")
+    lp = db.lawyers.find_one({"userId": tok["userId"]})
+    user = db.users.find_one({"_id": tok["userId"]})
+    doc = await store_document(db, user, file, "verification")
+    attach_to_application(db, lp, [{"kind": kind, "documentId": doc["_id"]}])
+    return {"id": str(doc["_id"]), "fileName": doc["fileName"], "kind": kind}
 
 
 @router.post("/verify", dependencies=[Depends(rate_limit("code", 20, 600))])
@@ -206,6 +240,17 @@ def resend_code(body: IdentIn, db: Database = Depends(get_db)):
 
 @router.post("/login", dependencies=[Depends(rate_limit("login", 20, 60))])
 def login(body: LoginIn, request: Request, response: Response, db: Database = Depends(get_db)):
+    """Citizens and lawyers. Administrators have their own sign-in."""
+    return _login(db, body, request, response, admin_page=False)
+
+
+@router.post("/admin/login", dependencies=[Depends(rate_limit("admin-login", 10, 60))])
+def admin_login(body: LoginIn, request: Request, response: Response, db: Database = Depends(get_db)):
+    """Administrators only. Any other account is refused, even with the right password."""
+    return _login(db, body, request, response, admin_page=True)
+
+
+def _login(db: Database, body: LoginIn, request: Request, response: Response, admin_page: bool) -> dict:
     user = A.find_by_identifier(db, body.identifier)
     info = client_info(request)
     if not user:
@@ -215,11 +260,16 @@ def login(body: LoginIn, request: Request, response: Response, db: Database = De
     if sec.get("lockedUntil") and sec["lockedUntil"] > now():
         raise HTTPException(429, "Too many wrong attempts. Try again in 15 minutes or reset your password.")
     if not check_password(body.password, user["passwordHash"]):
-        fails = sec.get("failedLoginCount", 0) + 1
-        lock = now() + timedelta(minutes=settings.lock_minutes) if fails >= settings.max_failed_logins else None
-        db.users.update_one({"_id": user["_id"]}, {"$set": {"security.failedLoginCount": 0 if lock else fails, "security.lockedUntil": lock}})
+        u = db.users.find_one_and_update({"_id": user["_id"]}, {"$inc": {"security.failedLoginCount": 1}}, return_document=ReturnDocument.AFTER)
+        lock = now() + timedelta(minutes=settings.lock_minutes) if u["security"]["failedLoginCount"] >= settings.max_failed_logins else None
+        if lock:
+            db.users.update_one({"_id": user["_id"]}, {"$set": {"security.failedLoginCount": 0, "security.lockedUntil": lock}})
         audit(db, user, "auth.login_failed", "auth", "user", user["_id"], {"locked": bool(lock)}, info)
         raise HTTPException(401, WRONG)
+    if admin_page != (user["role"] == "admin"):
+        audit(db, user, "auth.wrong_portal", "auth", "user", user["_id"], {"page": "admin" if admin_page else "public"}, info)
+        raise HTTPException(403, "This page is only for administrators. Use the normal login page." if admin_page
+                            else "Administrators sign in on the admin login page.")
     if user["status"] == "pending_verification":
         raise HTTPException(403, "Please verify your account with the code we sent before logging in.")
     if user["status"] != "active":
@@ -228,6 +278,8 @@ def login(body: LoginIn, request: Request, response: Response, db: Database = De
         adm = db.administrators.find_one({"userId": user["_id"]})
         if not adm or adm["status"] != "active":
             raise HTTPException(403, "This admin account is turned off. Ask the Super Admin to turn it on.")
+    if user["role"] != "admin" and platform(db)["maintenance"]:
+        raise HTTPException(503, "The platform is under maintenance. Please try again later.")
     db.users.update_one({"_id": user["_id"]}, {"$set": {"security.failedLoginCount": 0, "security.lockedUntil": None, "security.lastLoginAt": now()}})
     audit(db, user, "auth.login", "auth", "user", user["_id"], None, info)
     return A.issue_session(db, response, user, info["userAgent"], body.remember)
@@ -240,7 +292,8 @@ def refresh(request: Request, response: Response, db: Database = Depends(get_db)
 
 @router.post("/logout", status_code=204)
 def logout(request: Request, response: Response, db: Database = Depends(get_db)):
-    A.revoke_refresh(db, request.cookies.get(settings.refresh_cookie))
+    scheme, _, access = (request.headers.get("authorization") or "").partition(" ")
+    A.revoke_refresh(db, request.cookies.get(settings.refresh_cookie), access if scheme.lower() == "bearer" else None)
     A.clear_cookie(response)
     response.status_code = 204
     return response
@@ -294,7 +347,7 @@ def reset_password(body: ResetIn, request: Request, db: Database = Depends(get_d
     return {"reset": True}
 
 
-@router.post("/password/change")
+@router.post("/password/change", dependencies=[Depends(rate_limit("pw-change", 10, 600))])
 def change_password(body: ChangeIn, request: Request, response: Response, user: dict = Depends(current_user), db: Database = Depends(get_db)):
     if not check_password(body.currentPassword, user["passwordHash"]):
         raise HTTPException(400, "Your current password is not correct.")
