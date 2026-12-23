@@ -6,6 +6,7 @@ import secrets
 os.environ["APP_ENV"] = "test"
 TEST_DB = "pakistan_legal_advisor_test" + os.environ.get("TEST_DB_SUFFIX", "")      # a suffix lets test files run side by side
 os.environ["MONGODB_DB"] = TEST_DB
+os.environ["MONGODB_URI"] = os.environ.get("TEST_MONGODB_URI", "mongodb://127.0.0.1:27017")      # never the online database in .env
 os.environ["DEV_EXPOSE_CODES"] = "true"
 os.environ["UPLOAD_DIR"] = "./.test_uploads"
 os.environ["INITIAL_ADMIN_EMAIL"] = ""

@@ -110,7 +110,7 @@ Sign-ups are rate-limited to 10 per 10 minutes, so wait about 10 minutes between
 
 ## Put it online
 
-- `render.yaml`: the API on Render. Type `MONGODB_URI`, `CORS_ORIGINS` and the first administrator in the Render dashboard, never in the file.
+- `render.yaml`: the API on Render. Type `MONGODB_URI` in the Render dashboard, never in the file.
 - `vercel.json`: the front end on Vercel. It forwards `/api` to the API host, so replace `REPLACE-WITH-RENDER-HOST` with the Render address first.
 - Uploaded files are stored inside MongoDB (`STORAGE_PROVIDER=gridfs`), because Render's free plan wipes its disk.
 
