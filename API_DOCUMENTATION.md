@@ -94,7 +94,8 @@ Password rule: 8–128 characters with upper and lower case, a number and a symb
 | PATCH | /ai/sessions/{id} | C | `title, status, mode, legalArea, uiState` |
 | DELETE | /ai/sessions/{id} | C | deletes the conversation and its messages |
 | POST | /ai/ask | C | `question, place? (punjab/islamabad/other)`. Returns `status (found/no_match/outside/empty/greeting), area, place, sections[] (exact quote, act, sectionNo, officialUrl, appliesIn), steps[], urgent` |
-| POST | /ai/match-document | C | `documentId, sessionId?, place?`. Reads the text of the citizen's own PDF. `status: no_text` for scans |
+| POST | /ai/explain | C | `question, sections[{sourceId, sectionNo}] (max 4), language (en/ur)`. `status (ok/withheld/limit/off), sentences[{text, sources[]}]`. Phone, ID numbers and e-mail are removed before the AI service sees the question |
+| POST | /ai/match-document | C | `documentId, sessionId?, place?, ocrText?`. Reads the text of the citizen's own PDF. `status: no_text` for scans |
 | GET | /laws/{id}/sections | any signed-in user | Full text of a verified law |
 | GET | /admin/kb/sources/{id}/sections | A `kb.view` | Full text before verifying |
 | POST | /ai/sessions/{id}/messages | C | `role (user/assistant), content, citations[], attachments[], steps[], display?`. Assistant turns are stamped `law-search` when every cited section is in a verified law, otherwise `client-prototype` |

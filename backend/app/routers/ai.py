@@ -14,6 +14,9 @@ from pymongo.database import Database
 from ..db import get_db
 from ..deps import citizen
 from ..utils import Page, found, now, oid, out, paged
+from ..config import settings
+from ..security import take
+from ..services import explain as explainer
 from ..services import law_search, storage
 from ..services.activity import audit
 
@@ -104,6 +107,18 @@ class MatchIn(BaseModel):
     documentId: str
     sessionId: str | None = None
     place: str | None = Field(None, pattern="^(punjab|islamabad|other)$")
+    ocrText: str | None = Field(None, max_length=60_000)      # text the citizen's own browser read from a scan or photo
+
+
+class SectionRef(BaseModel):
+    sourceId: str
+    sectionNo: str = Field(min_length=1, max_length=40)
+
+
+class ExplainIn(BaseModel):
+    question: str = Field(min_length=2, max_length=2000)
+    sections: list[SectionRef] = Field(min_length=1, max_length=4)
+    language: str = Field("en", pattern="^(en|ur)$")
 
 
 def _cited(db: Database, cites: list[Citation]) -> bool:
@@ -123,7 +138,23 @@ def _session(db: Database, user: dict, sid: str) -> dict:
 def ask(body: AskIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
     """The sections that match a question, word for word. The place is read from the question when it is not given."""
     place = body.place or law_search.place_in(body.question)
-    return {**law_search.search(db, body.question, place), "place": place}
+    return {**law_search.search(db, body.question, place), "place": place, "canExplain": settings.explains}
+
+
+@router.post("/explain")
+def explain(body: ExplainIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+    """Simple words for sections already found. The text comes from the verified library, never from the browser."""
+    secs = []
+    for r in body.sections:
+        src = found(db.legal_sources.find_one({"_id": oid(r.sourceId, "Law"), "status": "verified"}), "Law")
+        s = found(db.legal_sections.find_one({"sourceId": src["_id"], "sectionNo": r.sectionNo}), "Section")
+        secs.append({"act": src["title"], "sectionNo": s["sectionNo"], "heading": s.get("heading"), "text": s["text"]})
+    if not settings.explains:
+        return {"status": "off", "sentences": []}
+    if not take(db, f"llm-user:{user['_id']}", settings.llm_daily_user, 86400) or not take(db, "llm-total", settings.llm_daily_total, 86400):
+        return {"status": "limit", "sentences": []}
+    res = explainer.explain(body.question, secs, body.language)
+    return {"status": "ok" if res else "withheld", "sentences": res or [], "model": settings.llm_model if res else None}
 
 
 @router.post("/match-document")
@@ -133,7 +164,10 @@ def match_document(body: MatchIn, user: dict = Depends(citizen), db: Database = 
     doc = found(db.case_documents.find_one({"_id": oid(body.documentId, "Document"), "ownerId": user["_id"], "deletedAt": None}), "Document")
     sid = _session(db, user, body.sessionId)["_id"] if body.sessionId else None
     text = ""
-    if doc["mimeType"] == "application/pdf":
+    method = "ocr" if body.ocrText else "text_layer"
+    if body.ocrText:
+        text = body.ocrText
+    elif doc["mimeType"] == "application/pdf":
         try:
             for page in PdfReader(io.BytesIO(storage.read(doc["storage"]))).pages[:40]:
                 text += (page.extract_text() or "") + "\n"
@@ -151,7 +185,7 @@ def match_document(body: MatchIn, user: dict = Depends(citizen), db: Database = 
     t = now()
     if secs:
         db.legal_analyses.insert_one({
-            "userId": user["_id"], "documentId": doc["_id"], "sessionId": sid, "caseId": None, "status": "completed", "extractionMethod": "text_layer",
+            "userId": user["_id"], "documentId": doc["_id"], "sessionId": sid, "caseId": None, "status": "completed", "extractionMethod": method,
             "applicableSections": [{"act": s["act"], "section": s["sectionNo"], "heading": (s["heading"] or "")[:200], "matchScore": s["score"],      # compared with the best match, which is 100
                                     "reason": "Same words in the document: " + (", ".join(s["matched"]) or "topic")} for s in secs],
             "summary": None, "generator": law_search.NAME, "failureReason": None, "completedAt": t, "createdAt": t, "updatedAt": t})

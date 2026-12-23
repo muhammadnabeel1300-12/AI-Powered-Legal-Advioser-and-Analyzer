@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { ArrowRight, Bot, MessageCircle, BadgeCheck, MapPin, Star, Plus, Paperclip, Copy, ShieldCheck, ScrollText, BookOpenCheck, AlertTriangle, Check, FileText, X, ChevronDown, Scale, Lock, ThumbsUp, ThumbsDown, ListChecks, History, Search, MoreHorizontal, Pencil, Trash2, ExternalLink } from 'lucide-react'
+import { ArrowRight, Bot, MessageCircle, BadgeCheck, MapPin, Star, Plus, Paperclip, Copy, ShieldCheck, ScrollText, BookOpenCheck, AlertTriangle, Check, FileText, X, ChevronDown, Scale, Lock, ThumbsUp, ThumbsDown, ListChecks, History, Search, MoreHorizontal, Pencil, Trash2, ExternalLink, Sparkles } from 'lucide-react'
 import { RobotArt } from '../../components/Art'
 import { Btn, Badge, useToast, Logo, Drawer, Confirm } from '../../components/ui'
 import { useNavigate } from 'react-router-dom'
@@ -9,11 +9,13 @@ import { ConsultFlow, ReqBtn } from './Lawyers'
 import { useLawyers } from '../../components/directory'
 import { api } from '../../lib/api'
 import { lawLines } from '../../lib/law'
+import { readScan } from '../../lib/ocr'
 
 const PLACES = [['punjab', 'Punjab'], ['islamabad', 'Islamabad'], ['other', 'Another province or area']]
 const placeFrom = t => /islamabad/i.test(t) ? 'islamabad' : /punjab|lahore|rawalpindi|faisalabad|multan/i.test(t) ? 'punjab' : /another|other|sindh|karachi|kpk|khyber|peshawar|baloch|quetta|gilgit|kashmir/i.test(t) ? 'other' : null
 const AREA = { property: 'Property law', family: 'Family law' }
 const APPLIES = { punjab: 'Applies in Punjab', islamabad: 'Applies in Islamabad', pakistan: 'Federal law', punjab_version: 'Federal law, Punjab version' }
+const ROMAN = /\b(hai|hain|mera|meri|mere|mujhe|nahi|nahin|kya|kaise|raha|rahi|karna|chahiye|ghar se|shohar|biwi|kiraya|zameen)\b/i
 const EXAMPLES = ['My landlord wants me to leave the shop', 'How do I apply for khula?', 'My brothers are not giving me my share in our father’s property']
 // verified lawyers of the matched area, best rated first (from the server)
 const topRecs = (list, area) => list.filter(l => l.status === 'Verified' && l.areas.includes(area)).sort((a, b) => b.rating - a.rating || b.exp - a.exp).slice(0, 3)
@@ -94,8 +96,9 @@ function Answer({ m, onSrc, onConnect, nav, toast, onVote, problem }) {
     <div className="msg-a">
       <Who mode={m.mode}>{doc && <Badge tone="info" icon={FileText}>Document check</Badge>}</Who>
       {m.urgent && <div className="callout danger" role="alert" style={{ marginBottom: 10 }}><AlertTriangle size={16} /><span>If you are in danger now, call the police on <b>15</b> first.</span></div>}
-      <div className="ans-block ans-sum">{doc ? <>I read the text of <b>{m.name}</b> and searched for sections on the same subject. </> : null}
+      <div className="ans-block ans-sum">{doc ? <>I read the text of <b>{m.name}</b>{m.ocr ? ` from the picture${m.ocr.pages > m.ocr.read ? ` (first ${m.ocr.read} of ${m.ocr.pages} pages)` : ''}, so some words may be misread,` : ''} and searched for sections on the same subject. </> : null}
         {m.secs.length === 1 ? 'This section' : `These ${m.secs.length} sections`} of verified {AREA[m.area]?.toLowerCase() || 'law'} {m.secs.length === 1 ? 'is' : 'are'} the closest match. The text is quoted word for word. How it applies to you depends on your facts, so check with a lawyer before you act.</div>
+      {m.words?.length > 0 && <InSimpleWords m={m} onSrc={onSrc} />}
       {m.place === 'other' && <div className="callout gold" style={{ fontSize: 12.5, marginBottom: 10 }}><AlertTriangle size={15} color="var(--gold)" /><span>I do not have the provincial laws of your area yet. Only laws made for all of Pakistan are shown, some in the version used in Punjab.</span></div>}
       <div className="ans-block ans-law"><h5><ScrollText size={13} />Sections found ({m.secs.length})</h5>
         <div className="res-list">{m.secs.map(x => <SectionCard key={x.sourceId + x.sectionNo} x={x} onSrc={onSrc} doc={doc} />)}</div></div>
@@ -108,6 +111,13 @@ function Answer({ m, onSrc, onConnect, nav, toast, onVote, problem }) {
 
 function Note({ m, children }) {
   return <div className="msg-a"><Who mode={m.mode} />{m.urgent && <div className="callout danger" role="alert" style={{ marginBottom: 10 }}><AlertTriangle size={16} /><span>If you are in danger now, call the police on <b>15</b> first.</span></div>}<div className="ans-block ans-sum">{m.t}{children}</div></div>
+}
+
+// Simple words written by a language model from the quoted sections. The server drops every sentence it cannot check.
+function InSimpleWords({ m, onSrc }) {
+  return <div className="ans-block simple"><h5><Sparkles size={13} />In simple words</h5>
+    <p>{m.words.map((s, i) => <span key={i}>{s.text} {s.sources.map(n => m.secs[n - 1] && <button key={n} className="src-tag" onClick={() => onSrc(m.secs[n - 1])} aria-label={`Open section ${m.secs[n - 1].sectionNo}`}>§ {m.secs[n - 1].sectionNo}</button>)} </span>)}</p>
+    <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Written by AI from the sections below. It can be wrong; the quoted law counts.</p></div>
 }
 
 // The whole section, from the verified library
@@ -193,6 +203,7 @@ export default function Advisor() {
   const [place, setPlace] = useState(null)   // punjab | islamabad | other
   const [first, setFirst] = useState('')
   const [src, setSrc] = useState(null)
+  const [work, setWork] = useState('')       // what is being done while the person waits
   const [connect, setConnect] = useState(null)
   const end = useRef(null); const toast = useToast(); const nav = useNavigate()
   useEffect(() => { const box = end.current?.closest('.chat-scroll'); if (!box) return
@@ -253,13 +264,19 @@ export default function Advisor() {
   const fail = e => { setPhase('idle'); say({ k: 'n', t: `I could not search the laws just now. ${e.message}` }) }
   // the server searches the verified laws; the province matters, so it is asked once when it is not clear
   const search = async (q, where) => {
-    setPhase('typing')
+    setPhase('typing'); setWork('Searching the verified laws…')
     try {
       const res = await api.post('/ai/ask', { question: q.slice(0, 2000), place: where || null })
       const here = res.place || where
       if (res.place) setPlace(res.place)
       if (res.status === 'found' && !here) { say({ k: 'p', t: 'Where is the property, or where do you live? Some laws are different in each province.' }); setPhase('place'); return }
-      if (res.status === 'found') { setArea(res.area); say({ k: 'l', secs: res.sections, steps: res.steps, area: res.area, place: here, urgent: res.urgent }) }
+      if (res.status === 'found') {
+        let words
+        if (res.canExplain) {   // the quoted sections are the answer even when this extra step fails
+          setWork('Writing it in simple words…')
+          words = await api.post('/ai/explain', { question: q.slice(0, 2000), sections: res.sections.map(x => ({ sourceId: x.sourceId, sectionNo: x.sectionNo })), language: ROMAN.test(q) ? 'ur' : 'en' }).then(x => x.sentences, () => [])
+        }
+        setArea(res.area); say({ k: 'l', ...(words?.length ? { words } : {}), secs: res.sections, steps: res.steps, area: res.area, place: here, urgent: res.urgent }) }
       else say({ k: 'n', t: NOTHING[res.status], urgent: res.urgent })
       setPhase('idle')
     } catch (e) { fail(e) }
@@ -268,15 +285,20 @@ export default function Advisor() {
     if (phase === 'typing') return
     if (file) {   // the file goes to My Documents (private); the server reads its text and finds the sections
       const f = file, blob = fileRef.current
-      setPhase('typing')
+      setPhase('typing'); setWork('Saving and reading your document…')
       let docId
       try { docId = (await api.upload('/documents', blob, { purpose: 'ai_analysis' })).id } catch (e) { setPhase('idle'); toast(e.message, 'error'); return }
       fileRef.current = null; setFile(null); setText('')
       setMsgs(m => [...m, { r: 'u', t: t.trim() || 'Please check this document.', file: f, docId }])
       try {
-        const res = await api.post('/ai/match-document', { documentId: docId, place: place || null })
-        if (res.status === 'found') { setArea(res.area); say({ k: 'd', name: f, secs: res.sections, area: res.area, place: place }) }
-        else say({ k: 'n', t: res.status === 'no_text' ? `I saved ${f} in My Documents, but I could not find any text in it. Photos and scans cannot be read yet. Type the main points here, or attach a PDF with real text.` : res.status === 'empty' ? NOTHING.empty : `I read ${f}, but I did not find a section that clearly matches it. Tell me what the document is about.` })
+        let res = await api.post('/ai/match-document', { documentId: docId, place: place || null }), ocr = null
+        if (res.status === 'no_text') {   // a photo or a scan: read it here in the browser
+          setWork('Reading the text in the picture. This can take a minute…')
+          const r = await readScan(blob, n => setWork(`Reading the text in the picture… ${n}%`)).catch(() => null)
+          if (r && r.confidence >= 55 && (r.text.match(/[A-Za-z]{3,}/g) || []).length >= 25) { ocr = { read: r.read, pages: r.pages }; res = await api.post('/ai/match-document', { documentId: docId, place: place || null, ocrText: r.text }) }
+        }
+        if (res.status === 'found') { setArea(res.area); say({ k: 'd', name: f, ...(ocr ? { ocr } : {}), secs: res.sections, area: res.area, place: place }) }
+        else say({ k: 'n', t: res.status === 'no_text' ? `I saved ${f} in My Documents, but I could not read clear English text in it. Handwriting, Urdu script and blurred photos cannot be read. Type the main points here, or attach a clearer copy.` : res.status === 'empty' ? NOTHING.empty : `I read ${f}, but I did not find a section that clearly matches it. Tell me what the document is about.` })
         setPhase('idle')
       } catch (e) { fail(e) }
       return
@@ -321,7 +343,7 @@ export default function Advisor() {
                 {EXAMPLES.map(x => <button key={x} className="ai-chip" onClick={() => send(x)}>{x}</button>)}
                 <button className="ai-chip" onClick={() => nav('/user/lawyers')}>Find a lawyer near me</button>
               </div>
-              <p className="ai-note">Property and family law only · Answers quote official Acts word for word · Attach a PDF with 📎 to find sections on the same subject</p>
+              <p className="ai-note">Property and family law only · Answers quote official Acts word for word · Attach a PDF or a clear photo with 📎 to find sections on the same subject</p>
             </motion.div>
           ) : msgs.map((m, i) => m.r === 'u' ? (
             <motion.div key={i} className="msg-u" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>{m.file && <div style={{ fontSize: 12, opacity: .85, marginBottom: 4, display: 'flex', gap: 6, alignItems: 'center' }}><FileText size={13} />{m.file}</div>}{m.t}</motion.div>
@@ -329,7 +351,7 @@ export default function Advisor() {
             {m.secs ? <Answer m={m} onSrc={setSrc} onConnect={setConnect} nav={nav} toast={toast} onVote={v => vote(i, v)} problem={problem} />
               : <Note m={m}>{m.k === 'p' && phase === 'place' && i === msgs.length - 1 && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>{PLACES.map(([k, l]) => <button key={k} className="chip" onClick={() => send(l)}>{l}</button>)}</div>}</Note>}
           </motion.div>)}
-          {phase === 'typing' && <div className="msg-a"><div className="who"><Logo size={22} />AI Legal Assistant</div><div className="ans-block ans-sum" style={{ display: 'inline-block' }}><span className="typing"><i /><i /><i /></span><span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Searching the verified laws…</span></div></div>}
+          {phase === 'typing' && <div className="msg-a"><div className="who"><Logo size={22} />AI Legal Assistant</div><div className="ans-block ans-sum" style={{ display: 'inline-block' }}><span className="typing"><i /><i /><i /></span><span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>{work}</span></div></div>}
           <div ref={end} />
         </div>
         <div className="composer">

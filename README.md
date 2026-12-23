@@ -30,7 +30,7 @@ A web platform that helps people in Pakistan understand **property** and **famil
 ### Current status
 
 - The portals, the API and the database are working.
-- The assistant **finds and quotes sections of verified laws** (`backend/app/services/law_search.py`). It is a word search with everyday and Roman Urdu words mapped to legal ones. No language model writes the answer yet, and scans or photos cannot be read (no OCR). Load the laws with `python -m scripts.load_laws`; an administrator must then read and verify each one under Legal Knowledge Base before the assistant uses it.
+- The assistant **finds and quotes sections of verified laws** (`backend/app/services/law_search.py`). It is a word search with everyday and Roman Urdu words mapped to legal ones. With `LLM_API_KEY` set (free at https://console.groq.com/keys), a language model also explains the quoted sections in simple words; every sentence must cite a section and may not contain a number the section does not (`services/explain.py`). Photos and scans with printed English text are read inside the browser (`src/lib/ocr.js`). Load the laws with `python -m scripts.load_laws`; an administrator must then read and verify each one under Legal Knowledge Base before the assistant uses it.
 - The **legal knowledge base is empty** until verified Acts are ingested.
 - **No payment gateway is connected.** Payments are recorded as "initiated" and are never marked paid without the provider's confirmation.
 

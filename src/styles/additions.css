@@ -624,3 +624,4 @@ a.ref-tile:focus-visible{outline:3px solid #0B7F57;outline-offset:2px}
 .law-list:focus-visible{outline:3px solid #0B7F57;outline-offset:2px}
 .side-res .sec-no{white-space:nowrap}
 .ans-lw{padding:14px}
+.simple{background:#fff;border:1px solid #CFE6DB;padding:14px}.simple h5{color:#08704C}.simple p{margin:0;line-height:1.75}

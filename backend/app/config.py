@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     brevo_api_key: str = ""
     email_from: str = ""                         # a sender address confirmed in Brevo
 
+    # Simple-word explanations by a language model (any OpenAI-compatible service). Empty key = only quoted sections.
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_model: str = "openai/gpt-oss-120b"
+    llm_daily_total: int = 95                    # the free plan allows 100 requests a day
+    llm_daily_user: int = 15
+
     code_minutes: int = 15                       # verification and reset codes
     max_code_attempts: int = 5
     max_failed_logins: int = 5
@@ -51,6 +58,10 @@ class Settings(BaseSettings):
     def mongodb_host(self) -> str:
         """The server name only. The full address can hold a password, so it is never logged or printed."""
         return self.mongodb_uri.split("://", 1)[-1].rsplit("@", 1)[-1].split("/", 1)[0].split("?", 1)[0]
+
+    @property
+    def explains(self) -> bool:
+        return bool(self.llm_api_key)
 
     @property
     def sends_email(self) -> bool:

@@ -2,15 +2,17 @@
 import hashlib
 import hmac
 import secrets
-import time
-from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
+from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from .config import settings
+from .db import get_db
+from .utils import now
 
 BCRYPT_ROUNDS = 12
 
@@ -77,8 +79,7 @@ def password_problem(pw: str) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------- per-IP rate limit (memory, per process)
-_hits: dict[str, deque] = defaultdict(deque)
+# ---------------------------------------------------------------- rate limits, counted in MongoDB so every server copy shares them
 
 
 def client_ip(request: Request) -> str | None:
@@ -91,15 +92,25 @@ def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
+def take(db, key: str, limit: int, seconds: int) -> bool:
+    """Counts one use of `key` in the current time window. False when the limit was already reached.
+    The key (an address or an account) is stored only as a keyed hash, and the record deletes itself."""
+    t = now()
+    window = int(t.timestamp()) // seconds
+    kid = hmac.new(settings.jwt_secret.encode(), f"{key}:{window}".encode(), hashlib.sha256).hexdigest()
+    for _ in range(2):
+        try:
+            row = db.rate_limits.find_one_and_update({"_id": kid}, {"$inc": {"n": 1}, "$setOnInsert": {"expiresAt": t + timedelta(seconds=seconds * 2)}}, upsert=True, return_document=True)
+            return row["n"] <= limit
+        except DuplicateKeyError:      # two first requests at the same moment
+            continue
+    return True
+
+
 def rate_limit(bucket: str, limit: int, seconds: int):
-    def check(request: Request):
+    def check(request: Request, db: Database = Depends(get_db)):
         if settings.app_env == "test":
             return
-        key = f"{bucket}:{client_ip(request) or '-'}"
-        q, t = _hits[key], time.monotonic()
-        while q and t - q[0] > seconds:
-            q.popleft()
-        if len(q) >= limit:
-            raise HTTPException(429, "Too many requests. Please wait a minute and try again.")
-        q.append(t)
+        if not take(db, f"{bucket}:{client_ip(request) or '-'}", limit, seconds):
+            raise HTTPException(429, "Too many requests. Please wait a few minutes and try again.")
     return check

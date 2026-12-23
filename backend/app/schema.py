@@ -348,6 +348,7 @@ V["legal_sections"] = obj(["sourceId", "sectionNo", "text", "createdAt", "update
     "chunkIndex": opt(INT, minimum=0), "vectorId": opt(STR, maxLength=80), **TS,
 })
 
+V["rate_limits"] = obj(["_id", "n", "expiresAt"], {"_id": s(64, 64), "n": t(["int", "long"], minimum=1), "expiresAt": t(DATE)})      # _id: keyed hash, never the address
 V["counters"] = obj(["_id", "seq"], {"_id": t(STR), "seq": t(["int", "long"], minimum=0)})
 
 # ---------------------------------------------------------------- indexes
@@ -445,6 +446,7 @@ IX: dict[str, list[IndexModel]] = {
         IndexModel([("sourceId", ASC), ("sectionNo", ASC), ("chunkIndex", ASC)], unique=True, name="uniq_section_chunk"),
         IndexModel([("heading", "text"), ("text", "text")], name="text_search"),
     ],
+    "rate_limits": [IndexModel([("expiresAt", ASC)], expireAfterSeconds=0, name="ttl_expire")],
     "counters": [],
     "platform_settings": [],
 }
