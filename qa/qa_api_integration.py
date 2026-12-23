@@ -192,14 +192,15 @@ try:
       pg.goto(B + '/user/advisor'); pg.wait_for_timeout(1500)
       box = pg.get_by_label(re.compile('message|question', re.I)).last
       box.fill('My landlord told me to leave my shop in a week'); box.press('Enter'); pg.wait_for_timeout(2500)
-      pg.get_by_role('button', name='Yes, written · 3+ years').click(); pg.wait_for_timeout(2500)
-      pg.get_by_role('button', name='Verbal notice only').click(); pg.wait_for_timeout(7000)
+      where = pg.get_by_role('button', name='Islamabad', exact=True)
+      if where.count():
+          where.click(); pg.wait_for_timeout(2500)
       tok = token(CIT['email'], CIT['pw'])
       st, sess = call('GET', '/ai/sessions', token=tok)
       full = call('GET', f"/ai/sessions/{sess['items'][0]['id']}", token=tok)[1] if sess.get('items') else {'messages': []}
-      ok('I-17', 'AI conversation (questions, follow-ups, guidance) is stored per account', len(full['messages']) >= 5, len(full['messages']))
-      ok('I-18', 'Agent steps and citations are stored with the guidance, labelled as client prototype',
-         any(m.get('agentRun') and m['agentRun'].get('steps') and m['agentRun']['generator']['name'] == 'client-prototype' for m in full['messages']))
+      ok('I-17', 'AI conversation is stored per account', len(full['messages']) >= 2, len(full['messages']))
+      ok('I-18', 'Every stored answer that cites a law is marked as found by the law search',
+         all(m['agentRun']['generator']['name'] == 'law-search' for m in full['messages'] if m.get('citations')))
       pg.reload(); pg.wait_for_timeout(2500)
       hist = pg.get_by_role('button', name=re.compile('history|previous', re.I)).first
       if hist.count():

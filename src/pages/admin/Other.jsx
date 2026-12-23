@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar } from 'recharts'
-import { Sparkles, CheckCircle2, Timer, FileSearch, Plus, Download, Check, Trash2, Archive, ShieldCheck, Lock, Star, ExternalLink, Printer } from 'lucide-react'
+import { Sparkles, CheckCircle2, Timer, FileSearch, Plus, Download, Check, Trash2, Archive, ShieldCheck, Lock, Star, ExternalLink, Printer, BookOpen } from 'lucide-react'
 import { PageHeader, Counter, ChartTip, Btn, Status, Badge, Modal, Field, useToast, Tabs, Switch, Empty, useTable, SearchBox, Th, Pager, RowAction, Confirm, Avatar, Seg, PageSkeleton } from '../../components/ui'
 import { useOverview } from '../../components/overview'
 import { useSession } from '../../components/session'
@@ -8,6 +8,7 @@ import { PasswordForm, NotificationPrefs, lastSignIn } from '../../components/ac
 import { api, ago } from '../../lib/api'
 import { saveCsv } from '../../lib/files'
 import { nameError } from '../../lib/validate'
+import { LawText } from '../../components/LawText'
 import { useAdmin, auditRow, NO_PERM, LimitedNote } from '../../components/admins'
 
 const ax = { tickLine: false, axisLine: false, tick: { fontSize: 11, fill: 'var(--text-2)' } }
@@ -25,7 +26,7 @@ export function AIMonitoring() {
     <>
       <PageHeader eyebrow="Intelligence" title="AI System Monitoring" desc="Usage of the AI Assistant, recorded in the database." />
       {ov.error && <div className="callout danger" role="alert" style={{ marginBottom: 16 }}>{ov.error}</div>}
-      <div className="callout info" style={{ marginBottom: 16, fontSize: 13 }}><Sparkles size={16} /><span>The AI answer service is not connected yet, so the assistant shows a sample answer. Response time and citation checks will be measured once it is connected.</span></div>
+      <div className="callout info" style={{ marginBottom: 16, fontSize: 13 }}><Sparkles size={16} /><span>The assistant finds sections of verified laws and quotes them word for word. It does not write its own legal text.</span></div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', marginBottom: 18 }}>
         {m.map(x => <div className="card hover stat" key={x.l}><div className="lbl"><span className="ico"><x.i size={16} /></span>{x.l}</div><div className="val"><Counter value={x.v} suffix={x.sfx || ''} /></div></div>)}
       </div>
@@ -45,7 +46,7 @@ const KB_NEW = { title: '', type: 'Act', year: '', legalArea: 'property', offici
 export function KnowledgeBase() {
   const [rows, setRows] = useState(null)
   const [add, setAdd] = useState(null); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false)
-  const [retire, setRetire] = useState(null)
+  const [retire, setRetire] = useState(null); const [read, setRead] = useState(null)
   const [area, setArea] = useState('All')
   const toast = useToast(); const { can } = useAdmin()
   const load = () => api.all('/admin/kb/sources').then(r => setRows(r.items.map(s => ({ ...s, area: s.legalArea === 'family' ? 'Family' : 'Property', label: KB_LABEL[s.status] })))).catch(e => { setRows(x => x || []); toast(e.message, 'error') })
@@ -69,14 +70,14 @@ export function KnowledgeBase() {
       <PageHeader eyebrow="Intelligence" title="Legal Knowledge Base" desc="The register of legal sources. Citizens see the verified ones in View Laws.">
         <Btn variant="gold" icon={Plus} onClick={() => { setErr({}); setAdd(KB_NEW) }} {...(can('kb', 'add') ? {} : { disabled: true, title: NO_PERM })}>Add source</Btn>
       </PageHeader>
-      <div className="callout gold" style={{ marginBottom: 18 }}><Lock size={17} color="var(--gold)" /><span>Scope: <b>property</b> and <b>family</b> law under Pakistani law. Splitting the text into sections for the AI (indexing) is planned, so the assistant does not read these sources yet.</span></div>
+      <div className="callout gold" style={{ marginBottom: 18 }}><Lock size={17} color="var(--gold)" /><span>Scope: <b>property</b> and <b>family</b> law under Pakistani law. The AI Assistant quotes <b>verified</b> laws only. Read the text and compare it with the official file before you mark a law verified.</span></div>
       <LimitedNote mod="kb" />
       <div className="tbl-wrap">
         <div className="tbl-bar"><SearchBox value={t.q} onChange={t.setQ} placeholder="Search sources" /><Seg options={['All', 'Family', 'Property']} value={area} onChange={setArea} /></div>
         {!rows ? <PageSkeleton /> : <div className="tbl-scroll"><table>
           <thead><tr><Th t={t} k="title">Source</Th><Th>Type</Th><Th t={t} k="year">Year</Th><Th>Area</Th><Th t={t} k="sectionCount">Indexed sections</Th><Th t={t} k="label">Status</Th><Th>Actions</Th></tr></thead>
           <tbody>{t.view.length === 0 && <tr><td colSpan={7}><Empty kind="doc" title="No legal sources yet" text={rows.length ? 'No sources match this filter.' : 'Add the first Act with its official link.'} /></td></tr>}{t.view.map(s => <tr key={s.id}><td style={{ fontWeight: 700 }}>{s.title}</td><td>{s.type}</td><td className="num">{s.year}</td><td><Badge tone={s.area === 'Family' ? 'gold' : 'info'}>{s.area}</Badge></td><td className="num">{s.sectionCount || '—'}</td><td><Status s={s.label} /></td>
-            <td><div className="row-actions"><a className="ra" href={s.officialUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open the official text of ${s.title}`} title="Open official text"><ExternalLink size={16} /></a>
+            <td><div className="row-actions">{s.sectionCount > 0 && <RowAction icon={BookOpen} label="Read the text" onClick={() => setRead(s)} />}<a className="ra" href={s.officialUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open the official text of ${s.title}`} title="Open official text"><ExternalLink size={16} /></a>
               {s.status !== 'verified' && <RowAction icon={Check} label="Mark verified" tone="ok" onClick={() => setStatus(s, 'verified', `${s.title} is verified and visible to citizens`)} disabled={!can('kb', 'verify')} reason={NO_PERM} />}
               {s.status !== 'retired' && <RowAction icon={Archive} label="Retire" tone="danger" onClick={() => setRetire(s)} disabled={!can('kb', 'retire')} reason={NO_PERM} />}</div></td></tr>)}</tbody></table></div>}
         <Pager t={t} />
@@ -89,6 +90,12 @@ export function KnowledgeBase() {
           <Field label="Official link" error={err.officialUrl} required><input className="input" type="url" value={add.officialUrl} onChange={up('officialUrl')} placeholder="https://" /></Field>
           <div className="m-actions"><Btn type="button" onClick={() => setAdd(null)}>Cancel</Btn><Btn variant="primary" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Add source'}</Btn></div>
         </form>}
+      </Modal>
+      <Modal open={!!read} onClose={() => setRead(null)} wide label={read ? `Text of ${read.title}` : undefined}>
+        {read && <><h3>{read.title}</h3><p className="muted sub" style={{ marginBottom: 12 }}>{KB_LABEL[read.status]} · Compare a few sections with the official file.</p>
+          <LawText path={`/admin/kb/sources/${read.id}/sections`} />
+          <div className="m-actions"><a className="btn" href={read.officialUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />Official text</a>
+            {read.status !== 'verified' && <Btn variant="primary" icon={Check} disabled={!can('kb', 'verify')} title={can('kb', 'verify') ? undefined : NO_PERM} onClick={() => { setStatus(read, 'verified', `${read.title} is verified and visible to citizens`); setRead(null) }}>Mark verified</Btn>}</div></>}
       </Modal>
       <Confirm open={!!retire} onClose={() => setRetire(null)} danger title="Retire this source?" confirmLabel="Retire" body={retire && `Citizens will no longer see ${retire.title}. You can verify it again later.`} onConfirm={() => setStatus(retire, 'retired', `${retire.title} retired`)} />
     </>

@@ -615,3 +615,12 @@ a.ref-tile:focus-visible{outline:3px solid #0B7F57;outline-offset:2px}
 .server-down h1 { font-size: 24px; margin: 0; color: #12312A; }
 .server-down p { max-width: 520px; margin: 0; color: #3C5A51; line-height: 1.6; }
 .server-down code { background: #fff; padding: 1px 6px; border-radius: 6px; border: 1px solid #D4EBDF; }
+
+/* text of the law */
+.law-quote{margin:0 0 10px;padding:10px 14px;border-left:3px solid #0B7F57;background:#F2FAF6;border-radius:0 8px 8px 0;font-size:13.5px;line-height:1.65;color:#22352D;overflow-wrap:anywhere}
+.law-text{font-size:14px;line-height:1.7;color:#22352D;overflow-wrap:anywhere}
+.law-text p{margin:0 0 8px}
+.law-list{max-height:48vh;overflow-y:auto;border:1px solid var(--line);border-radius:12px;padding:4px 14px}
+.law-list:focus-visible{outline:3px solid #0B7F57;outline-offset:2px}
+.side-res .sec-no{white-space:nowrap}
+.ans-lw{padding:14px}

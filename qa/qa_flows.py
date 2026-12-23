@@ -87,7 +87,7 @@ with sync_playwright() as p:
     def kb():
         go(adm,'/admin/knowledge-base'); adm.get_by_role('button',name='Add source').first.click(); d=adm.locator('[role=dialog]')
         d.locator('input').nth(0).fill('QA Sample Tenancy Act'); d.locator('input').nth(1).fill('2009'); d.locator('input[type=url]').fill('https://pakistancode.gov.pk/qa'); d.locator('button[type=submit]').click()
-        see(adm,'Awaiting Review'); adm.get_by_role('button',name='Mark verified').click(); see(adm,'is verified and visible'); go(cit,'/user/laws'); see(cit,'QA Sample Tenancy Act')
+        see(adm,'Awaiting Review'); adm.get_by_role('row',name=re.compile('QA Sample Tenancy Act')).get_by_label('Mark verified').click(); see(adm,'is verified and visible'); go(cit,'/user/laws'); see(cit,'QA Sample Tenancy Act')
     step('law added, verified, visible to citizen',kb)
     def req():
         go(cit,'/user/lawyers'); see(cit,re.compile('QA Lawyer')); cit.get_by_role('button',name=re.compile('Book|Connect|Consult')).first.click(); d=cit.locator('[role=dialog]'); d.locator('textarea').fill('Please help me recover my rent deposit from the landlord.')

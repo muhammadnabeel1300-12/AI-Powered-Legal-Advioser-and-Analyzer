@@ -13,7 +13,7 @@ A web platform that helps people in Pakistan understand **property** and **famil
 ## What it does
 
 **Citizen portal**
-- Ask AI Assistant: Chat mode, and Agent mode, which shows its steps and recommends lawyers. Attach a document to see which sections may apply.
+- Ask AI Assistant: quotes the sections that match a question, with a link to the official text. Agent mode also shows its steps and suggests verified lawyers. Attach a PDF with text to find sections on the same subject.
 - Find a Lawyer: verified lawyers only, filtered by city, with fee and experience. Book a consultation with explicit consent for what is shared.
 - Messages open only after the lawyer accepts. Documents are shared privately inside that chat.
 - Track cases, keep personal documents (PDF/JPG/PNG up to 4 MB), see appointments, payment records and notifications.
@@ -30,7 +30,7 @@ A web platform that helps people in Pakistan understand **property** and **famil
 ### Current status
 
 - The portals, the API and the database are working.
-- The **AI answer service (retrieval over verified Pakistani Acts) is still planned**. For now, answers come from a front-end prototype. They are stored with the label `client-prototype` so they are never mistaken for real legal advice.
+- The assistant **finds and quotes sections of verified laws** (`backend/app/services/law_search.py`). It is a word search with everyday and Roman Urdu words mapped to legal ones. No language model writes the answer yet, and scans or photos cannot be read (no OCR). Load the laws with `python -m scripts.load_laws`; an administrator must then read and verify each one under Legal Knowledge Base before the assistant uses it.
 - The **legal knowledge base is empty** until verified Acts are ingested.
 - **No payment gateway is connected.** Payments are recorded as "initiated" and are never marked paid without the provider's confirmation.
 

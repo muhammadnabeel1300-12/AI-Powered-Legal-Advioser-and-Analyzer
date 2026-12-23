@@ -59,6 +59,7 @@ TOPICS = [(re.compile(p, re.I), t.split(), a) for p, t, a in TOPICS]
 BROAD = {"talaq divorce notice chairman dissolution marriage": {"divorc", "talaq"}, "sale buyer seller immovable property contract": {"sale", "sold", "sell", "buy", "land"}}
 OUTSIDE = re.compile(r"murder|kill|theft|steal|stole|robb|fraud|visa|passport|immigra|income tax|sales tax|\btax(es)?\b|traffic|challan|driving|licen[cs]e|salary|job|employ|fired|company|startup|trademark|"
                      r"patent|copyright|cyber|hack|facebook|bank loan|cheque|bail|\bfir\b|police|drug|weapon|election|weather|cricket|recipe|code|python|poem", re.I)
+URGENT = re.compile(r"\bbeat(s|en|ing)?\b|violen|torture|\bhit(s|ting)? me|threaten\w* to (kill|hurt)|kill me|maar(ta|te|peet)", re.I)
 GREET = re.compile(r"^\W*(hi|hello|hey|salam|salaam|aoa|assalam\w*|thanks?|thank you|ok|okay|bye|good (morning|evening))\b.{0,25}$", re.I)
 
 
@@ -168,10 +169,13 @@ def search(db: Database, question: str, place: str | None = None, k: int = 4, do
         steps.append({"name": name, "summary": summary, "status": status, "durationMs": round((t - t0) * 1000)})
         t0 = t
 
-    base = {"area": None, "sections": [], "steps": steps, "generator": NAME}
+    base = {"urgent": bool(not document and URGENT.search(question)), "area": None, "sections": [], "steps": steps, "generator": NAME}
     if GREET.match(question):
         return {**base, "status": "greeting"}
     own = Counter(words(question))
+    seen: dict[str, str] = {}                              # the word as the citizen wrote it
+    for w in re.findall(r"[a-z]{2,}", question.lower().replace("’", "").replace("'", "")):
+        seen.setdefault(stem(w), w)
     weights = {w: 1.0 + (min(math.log(n), 2) if document else 0) for w, n in own.items()}
     areas: Counter = Counter()
     found = []
@@ -217,6 +221,6 @@ def search(db: Database, question: str, place: str | None = None, k: int = 4, do
     top = good[0][0]
     secs = [{key: r[key] for key in ("sourceId", "act", "legalArea", "officialUrl", "appliesIn", "sectionNo", "heading")}
             | {"quote": quote(r["text"], hit), "strength": "strong" if score >= .75 * top else "related", "score": round(100 * score / top, 1),
-               "matched": sorted(hit & set(own))[:8]} for score, hit, r in good]
+               "matched": [seen.get(w, w) for w in own if w in hit][:8]} for score, hit, r in good]
     step("Kept the best matches", f"{len(secs)} sections, quoted word for word")
     return {**base, "status": "found", "area": area or good[0][2]["legalArea"], "sections": secs}

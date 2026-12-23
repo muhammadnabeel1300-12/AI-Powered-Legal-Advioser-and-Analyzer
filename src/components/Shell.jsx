@@ -84,8 +84,8 @@ export function HelpDialog({ open, onClose, portal = 'user' }) {
       <div className="grid g2" style={{ gap: 18 }}>
         <div>
           <b style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}><BookOpen size={16} color="#0B7F57" />Common questions</b>
-          {(FAQ[portal] || [['How do I ask a question?', 'Open “Ask AI Assistant”, describe what happened in your own words and answer the short follow-up questions.'],
-            ['Where do the answers come from?', 'The AI answer service is not connected yet, so the assistant shows a worked sample answer. When it is ready, every statement will cite a verified Pakistani source.'],
+          {(FAQ[portal] || [['How do I ask a question?', 'Open “Ask AI Assistant”, describe what happened in your own words, and choose your province if it asks.'],
+            ['Where do the answers come from?', 'From Pakistani Acts and Ordinances that an administrator has verified. The assistant quotes the sections word for word and links to the official text. If nothing matches, it says so.'],
             ['Who can see my case?', 'Only you. A lawyer sees your case summary only after you give consent.'],
             ['How do I get a lawyer?', 'In the AI chat, Agent mode recommends verified lawyers for your problem; press Connect. If you already know your problem, use Find a Lawyer and send a request directly.'],
             ['Where do I share documents?', 'Keep your files in My Documents. To share one with a lawyer, use the private chat in Messages after the lawyer accepts.']]).map(([q, a]) =>

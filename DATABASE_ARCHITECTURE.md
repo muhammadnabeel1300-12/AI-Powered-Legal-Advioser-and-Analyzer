@@ -89,7 +89,7 @@ lawyers 1──* reviews *──1 users(citizen) ; reviews 1──1 conversation
 
 ## 6. AI and RAG separation
 
-The answer generator (RAG over verified Acts) is not part of this repository yet. Today the AI Assistant's answers are produced by the front-end prototype; when they are saved, the server stamps them `generator: client-prototype`, so a stored answer never claims to come from a server model.
+The assistant searches the sections of verified laws (`legal_sections`) and quotes them; no language model writes the answer yet. The server stamps a stored answer `law-search` only when every cited section exists in a verified law, otherwise `client-prototype`.
 
 When the RAG service is built:
 - Acts, sections and their embeddings go to a separate store (Qdrant as planned, or a separate `pakistan_legal_kb` database), **not** into the application collections above.
