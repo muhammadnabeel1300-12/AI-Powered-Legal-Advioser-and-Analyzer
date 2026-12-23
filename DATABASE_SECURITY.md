@@ -59,6 +59,6 @@ Error messages are short sentences and never echo the submitted values.
 - Back up daily and test restores.
 
 ## Known limits (honest list)
-- Per-IP rate limits are kept in memory per process; with several API processes, move them to a shared store.
+- Per-IP rate limits are counted in MongoDB (`rate_limits`), so all server copies share them. The address is stored only as a keyed hash and the record deletes itself.
 - E-mail/SMS delivery, a payment gateway and the RAG answer service are not connected yet.
 - Administrators sign in at `/admin/login`. There is no public sign-up for them.
