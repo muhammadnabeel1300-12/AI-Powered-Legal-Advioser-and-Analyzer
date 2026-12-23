@@ -338,7 +338,7 @@ export default function Advisor() {
                 <button className="ai-chip" onClick={() => send('What are my rights?')}>What are my rights?</button>
                 <button className="ai-chip" onClick={() => nav('/user/lawyers')}>Find a lawyer near me</button>
               </div>
-              <p className="ai-note">Property and family law only · Every answer cites verified Pakistani law · Attach a document with 📎 to see which sections apply</p>
+              <p className="ai-note">Property and family law only · Answers are samples for now, until the AI service is connected · Attach a document with 📎 to see which sections apply</p>
             </motion.div>
           ) : msgs.map((m, i) => m.r === 'u' ? (
             <motion.div key={i} className="msg-u" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>{m.file && <div style={{ fontSize: 12, opacity: .85, marginBottom: 4, display: 'flex', gap: 6, alignItems: 'center' }}><FileText size={13} />{m.file}</div>}{m.t}</motion.div>

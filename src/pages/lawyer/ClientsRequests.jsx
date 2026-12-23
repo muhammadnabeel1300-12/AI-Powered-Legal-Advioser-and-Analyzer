@@ -21,11 +21,11 @@ export function Requests() {
           {shown.map(c => (
             <div key={c.id} className="list-row" style={{ alignItems: 'flex-start', gap: 14 }}>
               <Avatar name={c.client || 'Citizen'} size={36} />
-              <div className="grow"><b>{c.client || 'Citizen'}{c.caseId ? ` · ${c.caseId}` : ''} <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>{c.when}</span></b><span className="s">{c.problem}</span>
-                <span className="s" style={{ marginTop: 4 }}>Shared with consent: {c.shared?.length ? c.shared.join(', ') : 'nothing'} · via {c.source}</span>
+              <div className="grow"><b>{c.client || 'Citizen'}{c.caseId ? ` · ${c.caseId}` : ''} <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>{c.when}</span></b><span className="s" style={{ display: 'block' }}>{c.problem}</span>
+                <span className="s" style={{ display: 'block', marginTop: 4 }}>Shared with consent: {c.shared?.length ? c.shared.join(', ') : 'nothing'} · via {c.source}</span>
                 {c.status === 'Accepted' && <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input className="input" style={{ maxWidth: 420 }} placeholder="Reply to the citizen…" aria-label={`Reply to ${c.client || 'the citizen'}`} value={msg[c.id] || ''} maxLength={1000} onChange={e => setMsg({ ...msg, [c.id]: e.target.value })} onKeyDown={e => e.key === 'Enter' && send(c)} />
                   <Btn size="sm" variant="primary" disabled={!(msg[c.id] || '').trim()} onClick={() => send(c)}>Send</Btn></div>}
-                {c.thread?.some(m => m.file) && <span className="s" style={{ marginTop: 4 }}>Documents in this chat: {c.thread.filter(m => m.file).map(m => m.file).join(', ')}</span>}</div>
+                {c.thread?.some(m => m.file) && <span className="s" style={{ display: 'block', marginTop: 4 }}>Documents in this chat: {c.thread.filter(m => m.file).map(m => m.file).join(', ')}</span>}</div>
               {c.status === 'Pending' ? <div style={{ display: 'flex', gap: 8 }}><Btn variant="success" icon={Check} onClick={() => setAcc(c)}>Accept</Btn><Btn variant="danger" icon={X} onClick={() => { setWhy(''); setRej(c) }}>Decline</Btn></div> : <Status s={c.status === 'Declined' ? 'Rejected' : c.status} />}
             </div>))}
         </section>}
