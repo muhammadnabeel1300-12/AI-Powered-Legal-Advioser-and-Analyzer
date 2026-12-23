@@ -1,0 +1,222 @@
+"""Finds the sections of verified Pakistani laws that match a question, a follow-up or the text of a document.
+
+This is a word search (BM25), not a language model: it returns the official words of the law and never writes law itself.
+Everyday words, also in Roman Urdu, are first mapped to the words the Acts use ("kiraya" -> rent, "khula" -> dissolution).
+Only laws an administrator has marked verified are searched. When nothing matches well, it says so instead of guessing.
+"""
+import math
+import re
+import threading
+import time
+from collections import Counter
+
+from pymongo.database import Database
+
+NAME = {"name": "law-search", "version": "1"}
+PLACES = ("punjab", "islamabad", "other")
+# where the text of a law applies -> the places it is searched for
+SCOPES = {"punjab": ("punjab",), "islamabad": ("islamabad",), "pakistan": PLACES, "punjab_version": PLACES}
+STOP = set("""a about after all also am an and any are as at be because been before being but by can could did do does doing done dont for from get give given go had
+has have having he her here hers him his how i if in into is it its just know let like make may me more most my need no not now of off on one only or other our out own
+please said same say she should so some such take tell than that the their them then there these they this those through to too under until up us very want was we were what
+when where which who whom whose why will with without would you your kya hai hain ka ki ke ko se mein main mera meri mere aur nahi kar karna sakta sakti hoon ho raha rahi
+section act law laws legal pakistan person case shall under herein thereof sub clause""".split())
+
+# (what people write, the words the Acts use, area). The pattern is matched on the whole question.
+TOPICS = [
+    (r"evict|vacate|kick(ed|ing)? (me )?out|leave (the|my) (house|shop|flat|home|property)|bedakhal|ghar khali|dukan khali|makan khali", "eviction evict tenant grounds tribunal", "property"),
+    (r"\brent|\btenan|landlord|kiray|kraya|lease", "tenant landlord rent tenancy agreement premises", "property"),
+    (r"(refus|not accept|won'?t accept|not taking).{0,30}rent|rent.{0,30}(refus|not accept)", "deposit rent refuse", "property"),
+    (r"security deposit|advance rent|pagri|pugri", "pagri advance rent security", "property"),
+    (r"inherit|wirasat|virasat|warasat|heir|legal heirs?|deceased|died|death|father'?s (house|land|property)|share in", "succession heirs deceased inheritance propositus muslim personal law shariat", "both"),
+    (r"succession certificate|letters? of administration|nadra", "succession certificate letters administration authority application legal heirs", "property"),
+    (r"partition|joint(ly)? (own|property)|co-?owner|co-?shar|taqseem|divide (the|our)", "partition joint owner co-owner immovable property", "property"),
+    (r"(sister|daughter|mother|widow|wife|woman|women|behn|beti).{0,60}(share|property|land|inherit|haq)|(share|property|land|inherit).{0,60}(sister|daughter|mother|widow|woman|women)", "woman ownership possession ombudsperson complaint property", "property"),
+    (r"grab|qabza|kabza|illegal(ly)? (occup|possess|dispossess)|occupied my|encroach|land mafia|forcibl", "dispossess illegal possession occupy grab lawful owner", "property"),
+    (r"pre-?empt|shuf|haq-?e-?shufa", "pre-emption talb demand", "property"),
+    (r"regist(er|ry|ration).{0,40}(sale|deed|property|land|plot|house|document|agreement)|(sale|deed|property|land|plot|house|document|agreement).{0,40}regist|registry|baynama|bainama|intiqal", "registration documents compulsory registered immovable property", "property"),
+    (r"\b(sold|sell|seller|buy|buyer|bought|purchase|token money|bayana|sale deed)\b", "sale buyer seller immovable property contract", "property"),
+    (r"(agreement|contract).{0,40}(sell|sale|breach|broke|refus|backed)|specific performance|refus\w* to (transfer|register)", "specific performance contract", "property"),
+    (r"\bgift|hiba|tohfa", "gift donor donee", "property"),
+    (r"mortgage|girvi|rehan", "mortgage mortgagor mortgagee", "property"),
+    (r"stay order|injunction|stop (him|them|her|construction)", "injunction perpetual temporary", "property"),
+    (r"fake|forged|cancel.{0,30}(deed|document|registry)|(deed|document|registry).{0,30}(fake|cancel|forged)", "cancellation instrument void voidable", "property"),
+    (r"khula|khulla|dissol|leave my husband|end my marriage", "dissolution marriage decree khula grounds husband", "family"),
+    (r"divorc|talaq|talaaq", "talaq divorce notice chairman dissolution marriage", "family"),
+    (r"second (wife|marriage)|another (wife|marriage)|married again|polygam|dusri shadi|doosri shadi", "polygamy existing wife permission arbitration council", "family"),
+    (r"nikah|nikkah|marriage regist|register (my|our|the) marriage", "nikah registration marriages registrar", "family"),
+    (r"maintenance|nan ?nafq|nafqa|kharcha|(not|n't|doesn'?t|stopped) (pay|giv|support|maintain)\w* .{0,30}(wife|child|kid)", "maintenance wife children husband fails", "family"),
+    (r"custody|guardian|visit(ation)? (my|the|with)|(who|whom).{0,30}(keep|get)s? the (child|kid)|bach?ch(a|e|on|ay)", "custody guardian minor welfare ward", "family"),
+    (r"dower|haq ?-?mehr|\bmehr\b|\bmahr\b", "dower payable demand", "family"),
+    (r"dowry|jahez|jahaiz|bridal gift|wedding gift", "dowry bridal gifts presents", "family"),
+    (r"child marriage|under ?-?age|(age|old).{0,25}(marry|marriage|nikah)|(marry|marriage|nikah).{0,30}(age|minor|child|1[0-7]\b)", "child marriage age means eighteen definitions punishment", "family"),
+    (r"\bbeat|violen|\babus|cruel|torture|\bhit(s|ting)? me|threaten|maar(ta|te|peet)|zulm", "violence aggrieved protection order cruelty complaint", "family"),
+    (r"family court|family case|family suit", "family court suit jurisdiction plaint", "family"),
+    (r"conjugal|wife (left|refus)|return home", "conjugal rights suit family court schedule", "family"),
+]
+TOPICS = [(re.compile(p, re.I), t.split(), a) for p, t, a in TOPICS]
+# broad topics step back when the question also names a narrower one ("custody after divorce" is about custody)
+BROAD = {"talaq divorce notice chairman dissolution marriage": {"divorc", "talaq"}, "sale buyer seller immovable property contract": {"sale", "sold", "sell", "buy", "land"}}
+OUTSIDE = re.compile(r"murder|kill|theft|steal|stole|robb|fraud|visa|passport|immigra|income tax|sales tax|\btax(es)?\b|traffic|challan|driving|licen[cs]e|salary|job|employ|fired|company|startup|trademark|"
+                     r"patent|copyright|cyber|hack|facebook|bank loan|cheque|bail|\bfir\b|police|drug|weapon|election|weather|cricket|recipe|code|python|poem", re.I)
+GREET = re.compile(r"^\W*(hi|hello|hey|salam|salaam|aoa|assalam\w*|thanks?|thank you|ok|okay|bye|good (morning|evening))\b.{0,25}$", re.I)
+
+
+def stem(w: str) -> str:
+    for end in ("ations", "ation", "ings", "ing", "ies", "ied", "ed", "es", "s", "ly"):
+        if w.endswith(end) and len(w) - len(end) >= 4:
+            w = w[: -len(end)]
+            break
+    return w[:-1] if w.endswith(("e", "y")) and len(w) > 4 else w
+
+
+def words(text: str) -> list[str]:
+    return [stem(w) for w in re.findall(r"[a-z]{2,}", text.lower().replace("’", "").replace("'", "")) if w not in STOP]
+
+
+class Index:
+    def __init__(self, rows: list[dict]):
+        self.rows, self.tf, self.len = rows, [], []
+        df: Counter = Counter()
+        for r in rows:
+            c = Counter(words(r["text"]))
+            for w in words(r["heading"] or ""):
+                c[w] += 4                                  # a heading says what the section is about
+            for w in set(words(r["act"])):
+                c[w] += 1
+            self.tf.append(c)
+            self.len.append(sum(c.values()) or 1)
+            df.update(c.keys())
+        n = len(rows) or 1
+        self.avg = sum(self.len) / n
+        self.idf = {w: math.log(1 + (n - d + .5) / (d + .5)) for w, d in df.items()}
+
+    def search(self, weights: dict[str, float], allowed, k: int, definitions: bool = False) -> list[tuple[float, set, dict]]:
+        out = []
+        for i, r in enumerate(self.rows):
+            if not allowed(r):
+                continue
+            tf, norm, score, hit = self.tf[i], 1.2 * (.25 + .75 * self.len[i] / self.avg), 0.0, set()
+            for w, q in weights.items():
+                f = tf.get(w)
+                if f:
+                    score += q * self.idf[w] * f * 2.2 / (f + norm)
+                    hit.add(w)
+            if re.match(r"\W*(definitions?|interpretation|short title|title, extent|repeal|power to make rules|savings?|indemnity)\b", r["heading"] or "", re.I) and not (definitions and r["heading"].lower().startswith("def")):
+                score *= .35                               # true but rarely the answer
+            if score:
+                out.append((score, hit, r))
+        out.sort(key=lambda x: (-x[0], x[2]["act"], x[2]["sectionNo"]))
+        return out[:k]
+
+
+_lock = threading.Lock()
+_cache: dict = {}
+
+
+def index(db: Database) -> Index:
+    """Built once per server process and again as soon as an administrator verifies, retires or reloads a law."""
+    src = list(db.legal_sources.find({"status": "verified", "sectionCount": {"$gt": 0}}, {"title": 1, "legalArea": 1, "officialUrl": 1, "appliesIn": 1, "updatedAt": 1}).sort("_id", 1))
+    key = (db.name, tuple((s["_id"], s["updatedAt"]) for s in src))
+    with _lock:
+        if _cache.get("key") != key:
+            by = {s["_id"]: s for s in src}
+            rows = [{"sourceId": str(x["sourceId"]), "act": by[x["sourceId"]]["title"], "legalArea": by[x["sourceId"]]["legalArea"], "officialUrl": by[x["sourceId"]]["officialUrl"],
+                     "appliesIn": by[x["sourceId"]].get("appliesIn") or "pakistan", "sectionNo": x["sectionNo"], "heading": x.get("heading"), "text": x["text"]}
+                    for x in db.legal_sections.find({"sourceId": {"$in": list(by)}}, {"sourceId": 1, "sectionNo": 1, "heading": 1, "text": 1})]
+            _cache.update(key=key, index=Index(rows))
+        return _cache["index"]
+
+
+def quote(text: str, hit: set, limit: int = 420) -> str:
+    """The exact words of the part of the section that matches best. '…' marks where the section continues."""
+    parts = [p for p in re.split(r"(?<=[.;:])\s+(?=[\[(“A-Z])", text) if p]
+    best, at = -1.0, 0
+    for i in range(len(parts)):
+        n = len(set(words(" ".join(parts[i:i + 2]))) & hit) - i * .01
+        if n > best:
+            best, at = n, i
+    if at and len(" ".join(parts[:at + 1])) <= limit:
+        at = 0
+    out, j = parts[at] if parts else text, at + 1
+    while j < len(parts) and len(out) + len(parts[j]) + 1 <= limit:
+        out, j = f"{out} {parts[j]}", j + 1
+    cut = len(out) > limit
+    if cut:
+        out = out[:limit].rsplit(" ", 1)[0]
+    return ("… " if at else "") + out + (" …" if cut or j < len(parts) else "")
+
+
+def place_in(text: str) -> str | None:
+    if re.search(r"islamabad|\bict\b", text, re.I):
+        return "islamabad"
+    if re.search(r"punjab|lahore|rawalpindi|faisalabad|multan|gujranwala|sialkot|bahawalpur|sargodha|sahiwal|gujrat|jhelum|sheikhupura|kasur|okara", text, re.I):
+        return "punjab"
+    if re.search(r"karachi|sindh|hyderabad|sukkur|peshawar|khyber|\bkpk?\b|quetta|baloch|gilgit|kashmir|mardan|abbottabad|swat\b", text, re.I):
+        return "other"
+    return None
+
+
+def search(db: Database, question: str, place: str | None = None, k: int = 4, document: bool = False) -> dict:
+    """{status: found | no_match | outside | empty | greeting, area, sections, steps}"""
+    t0 = time.perf_counter()
+    steps = []
+
+    def step(name, summary, status="ok"):
+        nonlocal t0
+        t = time.perf_counter()
+        steps.append({"name": name, "summary": summary, "status": status, "durationMs": round((t - t0) * 1000)})
+        t0 = t
+
+    base = {"area": None, "sections": [], "steps": steps, "generator": NAME}
+    if GREET.match(question):
+        return {**base, "status": "greeting"}
+    own = Counter(words(question))
+    weights = {w: 1.0 + (min(math.log(n), 2) if document else 0) for w, n in own.items()}
+    areas: Counter = Counter()
+    found = []
+    for pat, terms, area in TOPICS:
+        n = len(pat.findall(question)) if document else bool(pat.search(question))
+        if n >= (2 if document else 1):
+            found.append((n, terms, area))
+    if not document and any(" ".join(t) not in BROAD for _, t, _ in found):
+        for _, t, _ in found:
+            for w in BROAD.get(" ".join(t), ()):
+                if stem(w) in weights:
+                    weights[stem(w)] = .3
+        found = [f for f in found if " ".join(f[1]) not in BROAD]
+    for n, terms, area in found:
+        if n:
+            for a in ("property", "family") if area == "both" else (area,):
+                areas[a] += min(n, 5)
+            for w in map(stem, terms):
+                weights[w] = max(weights.get(w, 0), 1.6) if not document else weights.get(w, 0) + .8
+    area = areas.most_common(1)[0][0] if areas else None
+    if not areas and OUTSIDE.search(question):
+        step("Read the question", "It is not about property or family law", "skipped")
+        return {**base, "status": "outside"}
+    step("Read the question", f"Looks like {area} law" if area else "No clear topic, searching all laws")
+    idx = index(db)
+    if not idx.rows:
+        step("Searched the verified laws", "No verified law is loaded yet", "failed")
+        return {**base, "status": "empty", "area": area}
+    mixed = len(areas) > 1 and areas.most_common(2)[1][1] == areas.most_common(1)[0][1]
+    allowed = lambda r: (not place or place in SCOPES[r["appliesIn"]]) and (not area or mixed or r["legalArea"] == area)      # noqa: E731
+    pool = sum(1 for r in idx.rows if allowed(r))
+    hits = idx.search(weights, allowed, k * 2, any("definitions" in f[1] for f in found))
+    step("Searched the verified laws", f"{pool} sections checked")
+    # a real match shares the topic's words, or at least two rare words of the question
+    good = [h for h in hits if h[0] >= .5 * hits[0][0]] if hits else []
+    need = 2 if len(own) > 1 else 1
+    if not areas:
+        good = [h for h in good if len(h[1]) >= max(2, math.ceil(len(own) * .5)) and h[0] >= 7]
+    good = [h for h in good if len(h[1]) >= need][:k]
+    if not good:
+        step("Kept the best matches", "Nothing matched well enough", "failed")
+        return {**base, "status": "no_match" if areas or not OUTSIDE.search(question) else "outside", "area": area}
+    top = good[0][0]
+    secs = [{key: r[key] for key in ("sourceId", "act", "legalArea", "officialUrl", "appliesIn", "sectionNo", "heading")}
+            | {"quote": quote(r["text"], hit), "strength": "strong" if score >= .75 * top else "related", "score": round(100 * score / top, 1),
+               "matched": sorted(hit & set(own))[:8]} for score, hit, r in good]
+    step("Kept the best matches", f"{len(secs)} sections, quoted word for word")
+    return {**base, "status": "found", "area": area or good[0][2]["legalArea"], "sections": secs}

@@ -1,5 +1,7 @@
 """Legal knowledge base: the register of official sources (Acts, Ordinances, Rules) an administrator adds and verifies.
-The text itself (legal_sections) is filled by the ingestion pipeline, which is planned; until then a source holds its details and official link."""
+The text (legal_sections) is loaded with scripts/load_laws.py from the official PDFs. An administrator reads it and marks the law verified;
+only then can citizens read it and the assistant search it."""
+import re
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -50,6 +52,22 @@ def laws(p: Page = Depends(), area: str | None = None, _: dict = Depends(current
     if one_of(area, LEGAL_AREAS, "area"):
         q["legalArea"] = area
     return paged(db.legal_sources.find(q, {"addedBy": 0, "verifiedBy": 0}).sort([("title", 1), ("_id", 1)]).skip(p.skip).limit(p.limit), db.legal_sources.count_documents(q), p)
+
+
+def _sections(db: Database, src: dict) -> dict:
+    rows = list(db.legal_sections.find({"sourceId": src["_id"]}, {"sectionNo": 1, "heading": 1, "text": 1}).limit(1000))
+    rows.sort(key=lambda r: (int(re.match(r"\d*", r["sectionNo"])[0] or 0), r["sectionNo"]))
+    return {**out(src), "sections": [{"sectionNo": r["sectionNo"], "heading": r.get("heading"), "text": r["text"]} for r in rows]}
+
+
+@router.get("/laws/{sid}/sections")
+def law_text(sid: str, _: dict = Depends(current_user), db: Database = Depends(get_db)):
+    return _sections(db, found(db.legal_sources.find_one({"_id": oid(sid, "Law"), "status": "verified"}, {"addedBy": 0, "verifiedBy": 0}), "Law"))
+
+
+@router.get("/admin/kb/sources/{sid}/sections")
+def source_text(sid: str, _: dict = Depends(require_permission("kb.view")), db: Database = Depends(get_db)):
+    return _sections(db, found(db.legal_sources.find_one({"_id": oid(sid, "Source")}), "Source"))
 
 
 @router.get("/admin/kb/sources")

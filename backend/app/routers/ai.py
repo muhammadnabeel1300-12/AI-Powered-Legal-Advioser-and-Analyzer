@@ -1,10 +1,12 @@
 """AI Assistant history: sessions (Chat / Agent mode), messages, agent steps, feedback and document analyses.
 
-Answer generation (RAG over verified Acts) is a separate service and is not part of this API yet. Until it is,
-assistant turns produced by the front-end prototype are stored with generator "client-prototype", so a stored
-answer never claims to come from a server model. Embeddings and retrieval data are NOT stored here: they belong
-to the knowledge-base / vector store (Qdrant, planned), kept apart from application records.
+POST /ask finds the sections of verified laws that match a question and returns their exact words
+(services/law_search.py). It is a word search: no language model writes the answer. A stored assistant turn is marked
+"law-search" only when every section it cites exists in a verified law; anything else stays "client-prototype".
 """
+import io
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from pymongo.database import Database
@@ -12,6 +14,7 @@ from pymongo.database import Database
 from ..db import get_db
 from ..deps import citizen
 from ..utils import Page, found, now, oid, out, paged
+from ..services import law_search, storage
 from ..services.activity import audit
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -92,8 +95,68 @@ class AnalysisIn(BaseModel):
     summary: str | None = Field(None, max_length=3000)
 
 
+class AskIn(BaseModel):
+    question: str = Field(min_length=2, max_length=2000)
+    place: str | None = Field(None, pattern="^(punjab|islamabad|other)$")
+
+
+class MatchIn(BaseModel):
+    documentId: str
+    sessionId: str | None = None
+    place: str | None = Field(None, pattern="^(punjab|islamabad|other)$")
+
+
+def _cited(db: Database, cites: list[Citation]) -> bool:
+    """True when every cited section is really in a verified law."""
+    for c in cites:
+        src = db.legal_sources.find_one({"title": c.act, "status": "verified"}, {"_id": 1})
+        if not src or not db.legal_sections.find_one({"sourceId": src["_id"], "sectionNo": c.section}, {"_id": 1}):
+            return False
+    return bool(cites)
+
+
 def _session(db: Database, user: dict, sid: str) -> dict:
     return found(db.ai_sessions.find_one({"_id": oid(sid, "Conversation"), "userId": user["_id"]}), "Conversation")
+
+
+@router.post("/ask")
+def ask(body: AskIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+    """The sections that match a question, word for word. The place is read from the question when it is not given."""
+    place = body.place or law_search.place_in(body.question)
+    return {**law_search.search(db, body.question, place), "place": place}
+
+
+@router.post("/match-document")
+def match_document(body: MatchIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+    """Reads the text layer of the citizen's own PDF and finds the sections on the same subject. The text is not stored."""
+    from pypdf import PdfReader      # loaded only when needed: it slows the start of the server
+    doc = found(db.case_documents.find_one({"_id": oid(body.documentId, "Document"), "ownerId": user["_id"], "deletedAt": None}), "Document")
+    sid = _session(db, user, body.sessionId)["_id"] if body.sessionId else None
+    text = ""
+    if doc["mimeType"] == "application/pdf":
+        try:
+            for page in PdfReader(io.BytesIO(storage.read(doc["storage"]))).pages[:40]:
+                text += (page.extract_text() or "") + "\n"
+                if len(text) > 60_000:
+                    break
+        except HTTPException:
+            raise
+        except Exception:      # a damaged or locked PDF is treated like a file without text
+            text = ""
+    readable = len(re.findall(r"[A-Za-z]{3,}", text)) >= 25
+    if not readable:
+        return {"status": "no_text", "area": None, "sections": [], "steps": [], "words": 0}
+    res = law_search.search(db, text[:60_000], body.place or law_search.place_in(text), document=True)
+    secs = res["sections"]
+    t = now()
+    if secs:
+        db.legal_analyses.insert_one({
+            "userId": user["_id"], "documentId": doc["_id"], "sessionId": sid, "caseId": None, "status": "completed", "extractionMethod": "text_layer",
+            "applicableSections": [{"act": s["act"], "section": s["sectionNo"], "heading": (s["heading"] or "")[:200], "matchScore": s["score"],      # compared with the best match, which is 100
+                                    "reason": "Same words in the document: " + (", ".join(s["matched"]) or "topic")} for s in secs],
+            "summary": None, "generator": law_search.NAME, "failureReason": None, "completedAt": t, "createdAt": t, "updatedAt": t})
+        db.case_documents.update_one({"_id": doc["_id"]}, {"$set": {"analysisStatus": "completed", "updatedAt": t}})
+    return {**res, "words": len(text.split())}
 
 
 @router.post("/sessions", status_code=201)
@@ -148,7 +211,7 @@ def add_turn(sid: str, body: TurnIn, user: dict = Depends(citizen), db: Database
     t = now()
     doc = {"sessionId": s["_id"], "userId": user["_id"], "role": body.role, "content": body.content,
            "citations": [c.model_dump() for c in body.citations], "attachments": attachments, "createdAt": t,
-           "agentRun": {"generator": GENERATOR, "mode": s["mode"], "steps": [st.model_dump() for st in body.steps]} if body.role == "assistant" else None,
+           "agentRun": {"generator": law_search.NAME if _cited(db, body.citations) else GENERATOR, "mode": s["mode"], "steps": [st.model_dump() for st in body.steps]} if body.role == "assistant" else None,
            "feedback": None, "display": body.display}
     doc["_id"] = db.ai_messages.insert_one(doc).inserted_id
     title = {"title": body.content[:60].strip()} if body.role == "user" and s["messageCount"] == 0 and s["title"] == "New conversation" else {}

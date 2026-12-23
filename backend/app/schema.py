@@ -340,6 +340,7 @@ V["case_notes"] = obj(["caseId", "lawyerId", "body", "createdAt"], {
 V["legal_sources"] = obj(["title", "type", "year", "legalArea", "officialUrl", "status", "sectionCount", "createdAt", "updatedAt"], {
     "title": s(5, 200), "type": e(KB_TYPES), "year": t(INT, minimum=1800, maximum=2100), "legalArea": e(LEGAL_AREAS),
     "officialUrl": s(10, 500, pattern=r"^https://"), "status": e(KB_STATUS), "sectionCount": t(INT, minimum=0),
+    "appliesIn": e(["punjab", "islamabad", "pakistan", "punjab_version"], nullable=True),      # punjab_version: a federal Act as adapted for Punjab
     "addedBy": opt(OID), "verifiedBy": opt(OID), "verifiedAt": opt(DATE), **TS,
 })
 V["legal_sections"] = obj(["sourceId", "sectionNo", "text", "createdAt", "updatedAt"], {

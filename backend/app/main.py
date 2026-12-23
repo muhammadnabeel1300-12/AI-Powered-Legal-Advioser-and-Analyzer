@@ -99,6 +99,6 @@ for r in (auth, users, lawyers, cases, documents, conversations, appointments, a
 def health():
     try:
         database.ping()
-        return {"ok": True, "env": settings.app_env, "paymentGateway": bool(settings.payment_provider), "aiGeneration": "client-prototype"}
+        return {"ok": True, "env": settings.app_env, "paymentGateway": bool(settings.payment_provider), "aiGeneration": "law-search"}
     except PyMongoError:
         return JSONResponse({"ok": False, "env": settings.app_env, "detail": "The database is not reachable"}, 503)
