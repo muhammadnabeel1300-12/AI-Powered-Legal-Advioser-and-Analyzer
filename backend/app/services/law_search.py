@@ -1,9 +1,11 @@
 """Finds the sections of verified Pakistani laws that match a question, a follow-up or the text of a document.
 
-This is a word search (BM25), not a language model: it returns the official words of the law and never writes law itself.
+Two searches together: by words (BM25) and by meaning (Qdrant, see meaning.py). Neither is a language model that writes: the
+result is always the official words of the law.
 Everyday words, also in Roman Urdu, are first mapped to the words the Acts use ("kiraya" -> rent, "khula" -> dissolution).
 Only laws an administrator has marked verified are searched. When nothing matches well, it says so instead of guessing.
 """
+import logging
 import math
 import re
 import threading
@@ -12,10 +14,14 @@ from collections import Counter
 
 from pymongo.database import Database
 
-NAME = {"name": "law-search", "version": "1"}
-PLACES = ("punjab", "islamabad", "other")
+from ..config import settings
+from . import meaning
+
+log = logging.getLogger("ala.search")
+NAME = {"name": "law-search", "version": "2"}
+PLACES = ("punjab", "islamabad", "sindh", "kp", "balochistan", "other")      # other: Gilgit-Baltistan, Azad Kashmir
 # where the text of a law applies -> the places it is searched for
-SCOPES = {"punjab": ("punjab",), "islamabad": ("islamabad",), "pakistan": PLACES, "punjab_version": PLACES}
+SCOPES = {**{p: (p,) for p in PLACES[:-1]}, "pakistan": PLACES, "punjab_version": PLACES}
 STOP = set("""a about after all also am an and any are as at be because been before being but by can could did do does doing done dont for from get give given go had
 has have having he her here hers him his how i if in into is it its just know let like make may me more most my need no not now of off on one only or other our out own
 please said same say she should so some such take tell than that the their them then there these they this those through to too under until up us very want was we were what
@@ -24,34 +30,40 @@ section act law laws legal pakistan person case shall under herein thereof sub c
 
 # (what people write, the words the Acts use, area). The pattern is matched on the whole question.
 TOPICS = [
-    (r"evict|vacate|kick(ed|ing)? (me )?out|leave (the|my) (house|shop|flat|home|property)|bedakhal|ghar khali|dukan khali|makan khali", "eviction evict tenant grounds tribunal", "property"),
-    (r"\brent|\btenan|landlord|kiray|kraya|lease", "tenant landlord rent tenancy agreement premises", "property"),
+    (r"^(?!.*(husband|in-?laws|shohar|a fight|a quarrel)).*(thr[eo]w\w*|kick\w*|push\w*) (me |us |him |her )?out|^(?!.*(husband|shohar)).*(ghar|dukan|makan) se nikal|must be out|remove (him|her|them|my tenant)|evict|vacate|leave (the|my) (house|shop|flat|home|property)|bedakhal|ghar khali|dukan khali|makan khali", "eviction evict tenant grounds tribunal", "property"),
+    (r"\brent|\btenan|landlord|house ?owner|owner (of|will|wants?|says?|has|does|cut)|makan malik|malik makan|kiray|kraya|lease", "tenant landlord rent tenancy agreement premises", "property"),
     (r"(refus|not accept|won'?t accept|not taking).{0,30}rent|rent.{0,30}(refus|not accept)", "deposit rent refuse", "property"),
+    (r"(cut|stop|disconnect)\w*( off)?( the| my| our)? (electric|water|gas|light|bijli)", "discontinuance amenities services landlord tenant", "property"),
+    (r"repair|leak|broken (roof|wall|pipe)|marammat", "repairs landlord premises tenant fails expenses", "property"),
+    (r"(money|amount|paper|account|property|assets?).{0,50}(dead|died|passed away|deceased|late (father|mother|husband|wife))|(dead|died|passed away|deceased|late (father|mother|husband|wife)).{0,50}(bank|paper|certificate|account)", "succession certificate letters administration legal heirs application", "property"),
     (r"security deposit|advance rent|pagri|pugri", "pagri advance rent security", "property"),
-    (r"inherit|wirasat|virasat|warasat|heir|legal heirs?|deceased|died|death|father'?s (house|land|property)|share in", "succession heirs deceased inheritance propositus muslim personal law shariat", "both"),
+    (r"inherit|wirasat|virasat|warasat|heir|legal heirs?|deceased|died|death|passed away|father left|mother left|jai?daa?d|hissa|father'?s (house|land|property)|share in", "succession heirs deceased inheritance propositus muslim personal law shariat", "both"),
     (r"succession certificate|letters? of administration|nadra", "succession certificate letters administration authority application legal heirs", "property"),
     (r"partition|joint(ly)? (own|property)|co-?owner|co-?shar|taqseem|divide (the|our)", "partition joint owner co-owner immovable property", "property"),
     (r"(sister|daughter|mother|widow|wife|woman|women|behn|beti).{0,60}(share|property|land|inherit|haq)|(share|property|land|inherit).{0,60}(sister|daughter|mother|widow|woman|women)", "woman ownership possession ombudsperson complaint property", "property"),
-    (r"grab|qabza|kabza|illegal(ly)? (occup|possess|dispossess)|occupied my|encroach|land mafia|forcibl", "dispossess illegal possession occupy grab lawful owner", "property"),
-    (r"pre-?empt|shuf|haq-?e-?shufa", "pre-emption talb demand", "property"),
+    (r"(entered|enter|took|taking|taken|take) (over )?(my|our) (plot|land|house|shop|field)|by force|armed|grab|qabza|kabza|illegal(ly)? (occup|possess|dispossess)|occupied my|encroach|land mafia|forcibl", "dispossess illegal possession occupy grab lawful owner", "property"),
+    (r"(buy|purchase) it first|right to buy|(neighbou?r|border|adjoining|next to).{0,40}\bsold|sold.{0,60}(for myself|instead of me|stranger)|pre-?empt|shuf|haq-?e-?shufa", "pre-emption talb demand", "property"),
     (r"regist(er|ry|ration).{0,40}(sale|deed|property|land|plot|house|document|agreement)|(sale|deed|property|land|plot|house|document|agreement).{0,40}regist|registry|baynama|bainama|intiqal", "registration documents compulsory registered immovable property", "property"),
-    (r"\b(sold|sell|seller|buy|buyer|bought|purchase|token money|bayana|sale deed)\b", "sale buyer seller immovable property contract", "property"),
+    (r"^(?=.*(land|plot|house|flat|shop|propert|makan|zameen|building|apartment|deed|seller|token|bayana)).*\b(sold|sell|seller|buy|buyer|bought|purchase|token money|bayana|sale deed)\b", "sale buyer seller immovable property contract", "property"),
     (r"(agreement|contract).{0,40}(sell|sale|breach|broke|refus|backed)|specific performance|refus\w* to (transfer|register)", "specific performance contract", "property"),
-    (r"\bgift|hiba|tohfa", "gift donor donee", "property"),
-    (r"mortgage|girvi|rehan", "mortgage mortgagor mortgagee", "property"),
+    (r"give (away )?(my|the) (house|land|plot|flat|property)|\bgift|hiba|tohfa", "gift donor donee", "property"),
+    (r"loan on (it|my|the)|(repay|pay back).{0,20}loan|mortgage|girvi|rehan", "mortgage mortgagor mortgagee", "property"),
     (r"stay order|injunction|stop (him|them|her|construction)", "injunction perpetual temporary", "property"),
     (r"fake|forged|cancel.{0,30}(deed|document|registry)|(deed|document|registry).{0,30}(fake|cancel|forged)", "cancellation instrument void voidable", "property"),
     (r"khula|khulla|dissol|leave my husband|end my marriage", "dissolution marriage decree khula grounds husband", "family"),
     (r"divorc|talaq|talaaq", "talaq divorce notice chairman dissolution marriage", "family"),
     (r"second (wife|marriage)|another (wife|marriage)|married again|polygam|dusri shadi|doosri shadi", "polygamy existing wife permission arbitration council", "family"),
     (r"nikah|nikkah|marriage regist|register (my|our|the) marriage", "nikah registration marriages registrar", "family"),
-    (r"maintenance|nan ?nafq|nafqa|kharcha|(not|n't|doesn'?t|stopped) (pay|giv|support|maintain)\w* .{0,30}(wife|child|kid)", "maintenance wife children husband fails", "family"),
-    (r"custody|guardian|visit(ation)? (my|the|with)|(who|whom).{0,30}(keep|get)s? the (child|kid)|bach?ch(a|e|on|ay)", "custody guardian minor welfare ward", "family"),
+    (r"(money|food|clothes|expenses).{0,40}(husband|wife|child|kid)|husband.{0,30}(money|food|expenses)|(gives?|giving|pays?) (me |us )?(no|any) money|maintenance|nan ?nafq|nafqa|kharcha|(not|n't|doesn'?t|stopped) (pay|giv|support|maintain)\w* .{0,30}(wife|child|kid)", "maintenance wife children husband fails", "family"),
+    (r"orphan|(baby|child|children|kids?|son|daughter).{0,30}(live with|stay with|look after)|(took|taken|takes) (my|our) (son|daughter|child|children|kids?|baby)|custody|guardian|visit(ation)? (my|the|with)|(who|whom).{0,30}(keep|get)s? the (child|kid)|bach?ch(a|e|on|ay)", "custody guardian minor welfare ward", "family"),
     (r"dower|haq ?-?mehr|\bmehr\b|\bmahr\b", "dower payable demand", "family"),
     (r"dowry|jahez|jahaiz|bridal gift|wedding gift", "dowry bridal gifts presents", "family"),
-    (r"child marriage|under ?-?age|(age|old).{0,25}(marry|marriage|nikah)|(marry|marriage|nikah).{0,30}(age|minor|child|1[0-7]\b)", "child marriage age means eighteen definitions punishment", "family"),
-    (r"\bbeat|violen|\babus|cruel|torture|\bhit(s|ting)? me|threaten|maar(ta|te|peet)|zulm", "violence aggrieved protection order cruelty complaint", "family"),
+    (r"\b(1[0-7]|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)\b.{0,60}(wedding|marr|nikah|shadi)|(wedding|marr\w+|nikah|shadi).{0,30}\b(1[0-7]|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)\b|child marriage|under ?-?age|(age|old).{0,25}(marry|marriage|nikah)|(marry|marriage|nikah).{0,30}(age|minor|child|1[0-7]\b)", "child marriage age means eighteen definitions punishment", "family"),
+    (r"\bhurt(s|ing)? me|\bslap|husband.{0,20}(hurt|thr[eo]w|kick|push)|\bbeat|violen|\babus|cruel|torture|\bhit(s|ting)? me|threaten|maar(ta|te|peet)|zulm", "violence aggrieved protection order cruelty complaint", "family"),
     (r"family court|family case|family suit", "family court suit jurisdiction plaint", "family"),
+    (r"(husband|in-?laws).{0,30}(thr[eo]w|kick|push)\w* me out|(thr[eo]w|kick|push)\w* me out.*(fight|quarrel)|safe (place|to stay)|shelter", "right reside house residence order shelter home aggrieved", "family"),
+    (r"(break|broke|violat|ignor|disobey)\w*.{0,20}order", "breach protection order penalty punishment", "family"),
+    (r"\bappeal|(challenge|against).{0,30}(decision|judge|order|judgment)", "appeal aggrieved decision order within days", None),
     (r"conjugal|wife (left|refus)|return home", "conjugal rights suit family court schedule", "family"),
 ]
 TOPICS = [(re.compile(p, re.I), t.split(), a) for p, t, a in TOPICS]
@@ -125,7 +137,14 @@ def index(db: Database) -> Index:
             rows = [{"sourceId": str(x["sourceId"]), "act": by[x["sourceId"]]["title"], "legalArea": by[x["sourceId"]]["legalArea"], "officialUrl": by[x["sourceId"]]["officialUrl"],
                      "appliesIn": by[x["sourceId"]].get("appliesIn") or "pakistan", "sectionNo": x["sectionNo"], "heading": x.get("heading"), "text": x["text"]}
                     for x in db.legal_sections.find({"sourceId": {"$in": list(by)}}, {"sourceId": 1, "sectionNo": 1, "heading": 1, "text": 1})]
-            _cache.update(key=key, index=Index(rows))
+            ix = Index(rows)
+            ix.meaning = None
+            if settings.search_by_meaning and rows:
+                try:
+                    ix.meaning = meaning.Meaning(rows)
+                except Exception as e:      # the word search works alone
+                    log.warning("search by meaning is off: %s", type(e).__name__)
+            _cache.update(key=key, index=ix)
         return _cache["index"]
 
 
@@ -153,9 +172,44 @@ def place_in(text: str) -> str | None:
         return "islamabad"
     if re.search(r"punjab|lahore|rawalpindi|faisalabad|multan|gujranwala|sialkot|bahawalpur|sargodha|sahiwal|gujrat|jhelum|sheikhupura|kasur|okara", text, re.I):
         return "punjab"
-    if re.search(r"karachi|sindh|hyderabad|sukkur|peshawar|khyber|\bkpk?\b|quetta|baloch|gilgit|kashmir|mardan|abbottabad|swat\b", text, re.I):
-        return "other"
+    for place, names in (("sindh", r"sindh|karachi|hyderabad|sukkur|larkana|nawabshah|mirpurkhas"), ("kp", r"khyber|pakhtunkhwa|\bkpk?\b|peshawar|mardan|abbottabad|\bswat\b|kohat|bannu|mansehra|nowshera|dera ismail"),
+                         ("balochistan", r"baloch|quetta|gwadar|khuzdar|turbat"), ("other", r"gilgit|baltistan|kashmir|muzaffarabad|mirpur\b")):
+        if re.search(names, text, re.I):
+            return place
     return None
+
+
+def blend(idx: Index, good: list, question: str, found: list, place: str | None, area: str | None, step) -> list:
+    """Joins both result lists by rank. Without a known topic a section must be clearly close in meaning to count."""
+    try:
+        scopes = [s for s, places in SCOPES.items() if place in places] if place else None
+        near = idx.meaning.search(question[:1500], scopes, area)
+        if found:      # also with the words the Acts use; this helps short and Roman Urdu questions
+            both = {i: (s, p) for i, s, p in idx.meaning.search(f"{question[:1200]} ({' '.join(dict.fromkeys(w for f in found for w in f[1]))})", scopes, area)}
+            for i, s, p in near:
+                if s > both.get(i, (0,))[0]:
+                    both[i] = (s, p)
+            near = sorted(((i, s, p) for i, (s, p) in both.items()), key=lambda x: -x[1])[:10]
+    except Exception as e:
+        log.warning("search by meaning failed: %s", type(e).__name__)
+        step("Searched by meaning", "Not available, used the word search only", "failed")
+        return good
+    near = [(i, s, p) for i, s, p in near if s >= (LIKE_TOPIC if found else LIKE)]
+    step("Searched by meaning", f"{len(near)} sections with a close meaning")
+    if not found and not near:
+        return []
+    row = {id(r): i for i, r in enumerate(idx.rows)}
+    score, hit = Counter(), {}
+    for n, (_, h, r) in enumerate(good):
+        score[row[id(r)]] += (1 if found else WORDS_ALONE) / (RANK + n)
+        hit[row[id(r)]] = h
+    for n, (i, _, piece) in enumerate(near):
+        score[i] += 1 / (RANK + n)
+        hit[i] = hit.get(i) or set(words(piece))
+    return [(s, hit[i], idx.rows[i]) for i, s in score.most_common()]
+
+
+LIKE, LIKE_TOPIC, RANK, WORDS_ALONE = .35, .25, 5, .5      # chosen by measuring on everyday questions, see tests/test_meaning.py
 
 
 def search(db: Database, question: str, place: str | None = None, k: int = 4, document: bool = False) -> dict:
@@ -191,7 +245,7 @@ def search(db: Database, question: str, place: str | None = None, k: int = 4, do
         found = [f for f in found if " ".join(f[1]) not in BROAD]
     for n, terms, area in found:
         if n:
-            for a in ("property", "family") if area == "both" else (area,):
+            for a in ("property", "family") if area == "both" else (area,) if area else ():
                 areas[a] += min(n, 5)
             for w in map(stem, terms):
                 weights[w] = max(weights.get(w, 0), 1.6) if not document else weights.get(w, 0) + .8
@@ -208,13 +262,16 @@ def search(db: Database, question: str, place: str | None = None, k: int = 4, do
     allowed = lambda r: (not place or place in SCOPES[r["appliesIn"]]) and (not area or mixed or r["legalArea"] == area)      # noqa: E731
     pool = sum(1 for r in idx.rows if allowed(r))
     hits = idx.search(weights, allowed, k * 2, any("definitions" in f[1] for f in found))
-    step("Searched the verified laws", f"{pool} sections checked")
+    step("Searched by words", f"{pool} sections checked")
     # a real match shares the topic's words, or at least two rare words of the question
     good = [h for h in hits if h[0] >= .5 * hits[0][0]] if hits else []
     need = 2 if len(own) > 1 else 1
     if not areas:
         good = [h for h in good if len(h[1]) >= max(2, math.ceil(len(own) * .5)) and h[0] >= 7]
-    good = [h for h in good if len(h[1]) >= need][:k]
+    good = [h for h in good if len(h[1]) >= need][:k * 2]
+    if idx.meaning and not document:
+        good = blend(idx, good, question, found, place, None if mixed else area, step)
+    good = good[:k]
     if not good:
         step("Kept the best matches", "Nothing matched well enough", "failed")
         return {**base, "status": "no_match" if areas or not OUTSIDE.search(question) else "outside", "area": area}

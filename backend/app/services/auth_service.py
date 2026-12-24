@@ -174,6 +174,7 @@ def public_user(db: Database, user: dict) -> dict:
     u = {k: user.get(k) for k in ("_id", "email", "phone", "role", "status", "fullName", "city", "preferredLanguage",
                                    "emailVerifiedAt", "phoneVerifiedAt", "createdAt")}
     u["mutedCategories"] = user.get("mutedCategories") or []
+    u["hasPassword"] = user.get("passwordSet") is not False
     u["lastLoginAt"] = user["security"].get("lastLoginAt")
     u["portal"] = PORTAL[user["role"]]
     if user["role"] == "lawyer":

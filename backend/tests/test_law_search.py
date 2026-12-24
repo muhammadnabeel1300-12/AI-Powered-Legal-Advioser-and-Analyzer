@@ -37,7 +37,7 @@ def ask(api, h, q, place=None):
     ("husband married a second wife without my permission", None, "Muslim Family Laws Ordinance 1961", "6"),
     ("husband is not paying maintenance for the children", None, "Muslim Family Laws Ordinance 1961", "9"),
     ("who gets custody of my son after divorce", None, "Guardians and Wards Act 1890", "17"),
-    ("my brothers are not giving me my share in our late father's property", "punjab", "Muslim Family Laws Ordinance 1961", "4"),
+    ("my brothers are not giving me my share in our late father's property", "punjab", "West Pakistan Muslim Personal Law (Shariat) Application Act 1962", "2"),
     ("someone did qabza on my plot", "other", "Illegal Dispossession Act 2005", "3"),
     ("how to get a succession certificate from nadra", "punjab", "Punjab Letters of Administration and Succession Certificates Act 2021", "6"),
     ("is it necessary to register a sale deed", "punjab", "Registration Act 1908", "17"),

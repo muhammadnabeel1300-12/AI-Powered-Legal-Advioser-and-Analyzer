@@ -13,7 +13,7 @@ FastAPI backend  (backend/, port 8000)
    ▼
 MongoDB 9.0 (Windows service, 127.0.0.1:27017)
    ├── pakistan_legal_advisor        ← application records (this document)
-   └── (planned) vector store        ← law-section embeddings, kept separate (Qdrant)
+   └── Qdrant engine inside the API   ← law-section embeddings, kept out of MongoDB
 Uploaded files → backend/uploads/  (only metadata and a random storage key are in MongoDB)
 ```
 
@@ -91,9 +91,9 @@ lawyers 1──* reviews *──1 users(citizen) ; reviews 1──1 conversation
 
 The assistant searches the sections of verified laws (`legal_sections`) and quotes them; no language model writes the answer yet. The server stamps a stored answer `law-search` only when every cited section exists in a verified law, otherwise `client-prototype`.
 
-When the RAG service is built:
-- Acts, sections and their embeddings go to a separate store (Qdrant as planned, or a separate `pakistan_legal_kb` database), **not** into the application collections above.
-- The service writes its answers into `ai_messages` (with citations and `agentRun.steps`) and its document results into `legal_analyses`. No collection change is needed.
+- Search by meaning: `services/meaning.py` turns a question into numbers with all-MiniLM-L6-v2 (Apache-2.0, `app/model/`, computed with numpy to stay inside the size limit of free hosting) and looks for the nearest section pieces with the Qdrant engine, which runs inside the API and is filled from the verified laws. The vectors of the law texts are made beforehand (`scripts/embed_laws.py`) and are **not** stored in the application collections. Set `QDRANT_URL` and `QDRANT_API_KEY` to use a Qdrant server.
+- Its result is joined with the word search by rank; if Qdrant fails, the word search answers alone.
+- The API writes its answers into `ai_messages` (with citations and `agentRun.steps`) and its document results into `legal_analyses`. No collection change is needed.
 - The existing keyword-retrieval code in `D:\project\insaaf-platform\api\app\ai` uses SQL tables for Acts; it was not changed.
 
 ## 7. Integrity without transactions

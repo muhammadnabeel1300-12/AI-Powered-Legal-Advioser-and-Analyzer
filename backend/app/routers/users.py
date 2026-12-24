@@ -85,6 +85,8 @@ def delete_me(body: DeleteIn, response: Response, user: dict = Depends(current_u
     """Closes the caller's own account after a password check. Administrators are managed by the Super Admin."""
     if user["role"] == "admin":
         raise HTTPException(403, "Administrators are managed in Admin Management")
+    if user.get("passwordSet") is False:
+        raise HTTPException(400, "Choose a password first under Password and security, then delete the account with it.")
     if not check_password(body.password, user["passwordHash"]):
         raise HTTPException(400, "Your password is not correct.")
     audit(db, user, "user.delete_own_account", "user", "user", user["_id"])

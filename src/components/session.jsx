@@ -27,6 +27,12 @@ export function SessionProvider({ children }) {
     setState(s => ({ ...s, user: r.user, left: false }))
     return r.user
   }, [])
+  const loginGoogle = useCallback(async (credential, remember) => {
+    const r = await api.post('/auth/google', { credential, remember })
+    setAccessToken(r.accessToken)
+    setState(s => ({ ...s, user: r.user, left: false }))
+    return r.user
+  }, [])
   const logout = useCallback(async () => {
     try { await api.post('/auth/logout') }
     catch (e) { if (e.status !== 401) throw e }          // server not reached: the session is still open, so do not pretend it ended
@@ -36,7 +42,7 @@ export function SessionProvider({ children }) {
   const reload = useCallback(async () => { const u = await api.get('/auth/me'); setState(s => ({ ...s, user: u })); return u }, [])
   if (state.status === 'checking' && slow) return <Waking />
   if (state.status === 'offline') return <ServerDown retry={start} />
-  return <Ctx.Provider value={{ ...state, login, logout, reload }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ ...state, login, loginGoogle, logout, reload }}>{children}</Ctx.Provider>
 }
 
 // a sleeping server needs up to a minute

@@ -1,4 +1,5 @@
 """Registration, login, refresh, logout, account verification and password reset (UC-01, FR-01..FR-05)."""
+import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, Response, UploadFile
@@ -13,6 +14,7 @@ from ..deps import client_info, current_user
 from ..schema import BAR_COUNCILS, LEGAL_AREAS, VERIF_DOC_KINDS
 from ..security import DUMMY_HASH, check_password, hash_password, new_refresh_token, password_problem, rate_limit, token_hash
 from ..services import auth_service as A
+from ..services import google
 from ..services.activity import audit, notify_admins
 from ..services.applications import attach_to_application
 from ..services.platform import platform
@@ -122,8 +124,13 @@ class ResetIn(CodeIn):
         return _pw(v)
 
 
+class GoogleIn(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096)
+    remember: bool = False
+
+
 class ChangeIn(BaseModel):
-    currentPassword: str = Field(min_length=1, max_length=128)
+    currentPassword: str = Field("", max_length=128)      # empty only for people who signed up with Google and have no password yet
     newPassword: str
 
     @field_validator("newPassword")
@@ -269,6 +276,11 @@ def _login(db: Database, body: LoginIn, request: Request, response: Response, ad
         audit(db, user, "auth.wrong_portal", "auth", "user", user["_id"], {"page": "admin" if admin_page else "public"}, info)
         raise HTTPException(403, "This page is only for administrators. Use the normal login page." if admin_page
                             else "Administrators sign in on the admin login page.")
+    return _enter(db, user, response, info, body.remember, "password")
+
+
+def _enter(db: Database, user: dict, response: Response, info: dict, remember: bool, method: str) -> dict:
+    """The checks after somebody has proved who they are, then a new session."""
     if user["status"] == "pending_verification":
         raise HTTPException(403, "Please verify your account with the code we sent before logging in.")
     if user["status"] != "active":
@@ -280,8 +292,47 @@ def _login(db: Database, body: LoginIn, request: Request, response: Response, ad
     if user["role"] != "admin" and platform(db)["maintenance"]:
         raise HTTPException(503, "The platform is under maintenance. Please try again later.")
     db.users.update_one({"_id": user["_id"]}, {"$set": {"security.failedLoginCount": 0, "security.lockedUntil": None, "security.lastLoginAt": now()}})
-    audit(db, user, "auth.login", "auth", "user", user["_id"], None, info)
-    return A.issue_session(db, response, user, info["userAgent"], body.remember)
+    audit(db, user, "auth.login", "auth", "user", user["_id"], {"method": "google"} if method == "google" else None, info)
+    return A.issue_session(db, response, user, info["userAgent"], remember)
+
+
+@router.get("/options")
+def options():
+    """What the login page may offer."""
+    return {"googleClientId": settings.google_client_id or None}
+
+
+@router.post("/google", dependencies=[Depends(rate_limit("login", 20, 60))])
+def google_login(body: GoogleIn, request: Request, response: Response, db: Database = Depends(get_db)):
+    """Signs in with a token from Google, or opens a citizen account. Lawyers register with their licence, administrators with a password."""
+    if not settings.google_client_id:
+        raise HTTPException(503, "Google sign-in is not available yet. Please use your email or phone.")
+    g = google.read(body.credential)
+    if not g:
+        raise HTTPException(401, "Google could not confirm this sign-in. Please try again.")
+    info = client_info(request)
+    user = db.users.find_one({"googleId": g["sub"]})
+    if not user:
+        user = db.users.find_one({"email": g["email"]})
+        if user and user["role"] == "admin":
+            raise HTTPException(403, "Administrators sign in on the admin login page.")
+        if user and not user.get("emailVerifiedAt"):
+            # somebody may have typed this address without owning it, so the two are not joined without the password
+            raise HTTPException(409, "An account with this email already exists. Please log in with its password.")
+        if user and not user.get("deletedAt"):
+            db.users.update_one({"_id": user["_id"]}, {"$set": {"googleId": g["sub"], "updatedAt": now()}})
+            audit(db, user, "auth.google_linked", "auth", "user", user["_id"], None, info)
+    if user and (user.get("deletedAt") or user["role"] == "admin"):
+        raise HTTPException(403, "This account is not active. Contact support.")
+    if not user:
+        if not platform(db)["citizenSignup"]:
+            raise HTTPException(403, "New citizen registrations are closed at the moment. Please try again later.")
+        name = g["name"] if len(g["name"]) >= 2 else "Citizen"
+        t = now()
+        user = _insert_user(db, {**_new_user(CitizenIn.model_construct(fullName=name, email=g["email"], phone=None, password=secrets.token_urlsafe(48), city=None, acceptTerms=True), "citizen", "active"),
+                                 "googleId": g["sub"], "passwordSet": False, "emailVerifiedAt": t})
+        audit(db, user, "user.register", "auth", "user", user["_id"], {"role": "citizen", "method": "google"}, info)
+    return _enter(db, user, response, info, body.remember, "google")
 
 
 @router.post("/refresh")
@@ -341,7 +392,7 @@ def reset_password(body: ResetIn, request: Request, db: Database = Depends(get_d
     if not user:
         raise HTTPException(400, "That code is not correct. Check the message and try again.")
     A.check_code(db, user, "reset_password", body.code, consume=True)
-    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "security.passwordChangedAt": now(),
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "passwordSet": True, "security.passwordChangedAt": now(),
                                                          "security.failedLoginCount": 0, "security.lockedUntil": None, "updatedAt": now()}})
     A.revoke_all(db, user["_id"])
     audit(db, user, "auth.password_reset", "auth", "user", user["_id"], None, client_info(request))
@@ -350,9 +401,9 @@ def reset_password(body: ResetIn, request: Request, db: Database = Depends(get_d
 
 @router.post("/password/change", dependencies=[Depends(rate_limit("pw-change", 10, 600))])
 def change_password(body: ChangeIn, request: Request, response: Response, user: dict = Depends(current_user), db: Database = Depends(get_db)):
-    if not check_password(body.currentPassword, user["passwordHash"]):
+    if user.get("passwordSet") is not False and not check_password(body.currentPassword, user["passwordHash"]):
         raise HTTPException(400, "Your current password is not correct.")
-    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "security.passwordChangedAt": now(), "updatedAt": now()}})
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "passwordSet": True, "security.passwordChangedAt": now(), "updatedAt": now()}})
     A.revoke_all(db, user["_id"])
     audit(db, user, "auth.password_change", "auth", "user", user["_id"], None, client_info(request))
     fresh = db.users.find_one({"_id": user["_id"]})

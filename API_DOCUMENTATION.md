@@ -24,6 +24,8 @@ Base URL: `http://127.0.0.1:8000/api` (through the front end: `/api`). Live, cli
 | POST | /auth/verify | public | `identifier, code` (6 digits) → activates the account |
 | POST | /auth/verify/resend | public | `identifier` |
 | POST | /auth/login | public | `identifier` (email or 03xx mobile), `password`, `remember` → `{accessToken, expiresIn, user}` + refresh cookie. 5 wrong passwords lock the account for 15 min |
+| GET | /auth/options | public | `googleClientId`, or null while Google sign-in is off |
+| POST | /auth/google | public | `credential` (ID token from Google), `remember` → same answer as `/auth/login`. The signature, site and confirmed e-mail are checked on the server. Opens a citizen account for a new person; 409 when an account with that e-mail exists and its e-mail was never confirmed; administrators are refused |
 | POST | /auth/refresh | cookie | rotates the refresh token; a reused token ends the whole session family |
 | POST | /auth/logout | cookie | revokes the refresh token, clears the cookie (204) |
 | POST | /auth/logout-all | any | ends every session of the account (tokenVersion + 1) |
@@ -31,7 +33,7 @@ Base URL: `http://127.0.0.1:8000/api` (through the front end: `/api`). Live, cli
 | POST | /auth/password/forgot | public | `identifier`; same answer whether or not the account exists |
 | POST | /auth/password/verify-code | public | `identifier, code` (does not use up the code) |
 | POST | /auth/password/reset | public | `identifier, code, newPassword`; signs out every device |
-| POST | /auth/password/change | any | `currentPassword, newPassword`; returns a fresh session |
+| POST | /auth/password/change | any | `currentPassword` (not asked while `hasPassword` is false), `newPassword`; returns a fresh session |
 
 Password rule: 8–128 characters with upper and lower case, a number and a symbol. In development (`DEV_EXPOSE_CODES=true`) code responses include `devCode`.
 

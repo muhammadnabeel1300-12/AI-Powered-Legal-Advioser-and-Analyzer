@@ -113,6 +113,27 @@ export function Welcome() {
   )
 }
 
+// Google's own button. It is loaded only when the administrator has set up Google sign-in, and only on the login page.
+let gsi
+const loadGoogle = () => gsi ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => ok(window.google.accounts.id); s.onerror = () => { gsi = null; s.remove(); no() }; document.head.append(s) })
+function GoogleButton({ onCredential, onOff }) {
+  const box = useRef(null); const cb = useRef(onCredential); cb.current = onCredential
+  const [state, setState] = useState('off')      // off | ready
+  useEffect(() => {
+    let on = true
+    api.get('/auth/options').then(async o => {
+      if (!o.googleClientId) return
+      const g = await loadGoogle(); if (!on || !box.current) return
+      g.initialize({ client_id: o.googleClientId, callback: r => cb.current(r.credential) })
+      g.renderButton(box.current, { theme: 'outline', size: 'large', text: 'continue_with', width: Math.min(400, box.current.parentElement.clientWidth) }); setState('ready')
+    }).catch(() => {})
+    return () => { on = false }
+  }, [])
+  return <><div ref={box} className="google-box" hidden={state !== 'ready'} />
+    {state !== 'ready' && <button type="button" className="social" onClick={onOff}><GoogleMark />Continue with Google</button>}
+    {state === 'ready' && <p className="muted google-note">New here? Continuing with Google opens a citizen account and accepts the Terms and Privacy Policy.</p>}</>
+}
+
 /* ---------- 2. Login ---------- */
 // administrators have their own page: there is no public sign-up for them
 export const AdminLogin = () => <Login admin />
@@ -138,6 +159,10 @@ export function Login({ admin = false }) {
       toast(`Welcome back, ${firstName(u.fullName)}`); nav(from?.startsWith(`/${u.portal}/`) ? from : PORTAL_HOME[u.portal])   // back to the page that asked for a login
     } catch (ex) { fail(ex.message) }
   }
+  const google = async credential => {
+    setBusy(true); setFormErr('')
+    try { const u = await session.loginGoogle(credential, remember); toast(`Welcome, ${firstName(u.fullName)}`); nav(from?.startsWith(`/${u.portal}/`) ? from : PORTAL_HOME[u.portal]) } catch (ex) { fail(ex.message) }
+  }
   const social = p => toast(`${p} sign-in is not available yet. Please use your email or phone.`)
   return (
     <AuthPage cls="login" art={<div className="login-art"><PillarsArt /></div>}>
@@ -156,7 +181,7 @@ export function Login({ admin = false }) {
         </form>
         {admin ? <p className="auth-foot">Not an administrator? <Link to="/login" className="link">Citizen and lawyer login</Link></p> : <>
         <div className="or" aria-hidden="true"><span>OR</span></div>
-        <button type="button" className="social" onClick={() => social('Google')}><GoogleMark />Continue with Google</button>
+        <GoogleButton onCredential={google} onOff={() => social('Google')} />
         <button type="button" className="social" onClick={() => social('Microsoft')}><MicrosoftMark />Continue with Microsoft</button>
         <p className="auth-foot">Don’t have an account? <Link to="/register" className="link">Create Account</Link></p></>}
       </div>

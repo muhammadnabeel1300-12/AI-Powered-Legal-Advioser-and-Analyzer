@@ -10,6 +10,8 @@ Conventions: field names are camelCase; ids are `ObjectId`; times are UTC `date`
 | email | string | R | lowercase, unique |
 | phone | string | O | `+92XXXXXXXXXX`, unique when present |
 | passwordHash | string | R | bcrypt only (`$2a/$2b/$2y`) |
+| googleId | string | O | Google's number for the account, unique; only for people who sign in with Google |
+| passwordSet | bool | O | false = signed up with Google and has not chosen a password yet |
 | role | string | R | citizen, lawyer, admin |
 | status | string | R | pending_verification, active, suspended, deactivated |
 | fullName | string | R | 2–100 |
@@ -141,7 +143,7 @@ A lawyer's private notes on an assigned case. Never shown to the citizen. Index:
 Register of laws: title, type (Act, Ordinance, Rules, Judgment), year, legalArea, officialUrl, status (awaiting_review, verified, retired). Citizens see verified ones only. Indexes: `uniq_title_year`, `library`.
 
 ## legal_sections
-Text of a source split into sections, loaded from the official PDFs with `scripts/load_laws.py`. The assistant searches the sections of verified sources. `legal_sources.appliesIn` says where a law applies. Indexes: `uniq_section_chunk`, `text_search`.
+Text of a source split into sections, loaded from the official PDFs with `scripts/load_laws.py`. The assistant searches the sections of verified sources. `legal_sources.appliesIn` says where a law applies (pakistan, punjab_version, punjab, islamabad, sindh, kp, balochistan). Indexes: `uniq_section_chunk`, `text_search`.
 
 ## Index count
 81 indexes in total (25 of them are the default `_id` index). Each index exists because a screen or a rule uses it; there are no speculative indexes. Check them with:

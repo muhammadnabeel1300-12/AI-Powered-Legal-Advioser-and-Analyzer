@@ -59,7 +59,9 @@ def seen(pg, text, timeout=8000):
 
 
 def token(email, pw):
-    return call('POST', '/auth/login', {'identifier': email, 'password': pw})[1]['accessToken']
+    body = {'identifier': email, 'password': pw}
+    st, r = call('POST', '/auth/login', body)
+    return (r if st == 200 else call('POST', '/auth/admin/login', body)[1])['accessToken']      # administrators have their own login
 
 
 def fixture(*args):
@@ -118,7 +120,7 @@ try:
           return ctx, pg
 
       def login(pg, email, pw, expect):
-          pg.goto(B + '/login'); pg.get_by_label('Email or Phone Number').fill(email); pg.get_by_label('Password', exact=True).fill(pw)
+          pg.goto(B + ('/admin/login' if expect.startswith('/admin') else '/login')); pg.get_by_label('Email or Phone Number').fill(email); pg.get_by_label('Password', exact=True).fill(pw)
           pg.get_by_role('button', name='Login', exact=True).click()
           try:
               pg.wait_for_url(f'**{expect}', timeout=8000); return True
@@ -214,8 +216,8 @@ try:
       pg.goto(B + '/lawyer/requests'); pg.wait_for_timeout(2500)
       row = pg.locator('.list-row', has_text=CIT['name'])
       ok('I-21', 'The request from the citizen portal reaches the lawyer (real data, citizen name shown)', row.count() > 0)
-      row.get_by_role('button', name='Accept').click(); pg.wait_for_timeout(2000)
-      ok('I-22', 'Lawyer accepts the request', pg.get_by_text(re.compile('Accepted', re.I)).first.is_visible())
+      row.get_by_role('button', name='Accept').click(); pg.get_by_role('dialog').get_by_role('button', name='Accept').click(); pg.wait_for_timeout(2000)
+      ok('I-22', 'Lawyer accepts the request', pg.get_by_text(re.compile('Accepted. The citizen')).first.is_visible())
       ctx.close()
 
       # ---------- citizen chats, shares a document and creates a payment record

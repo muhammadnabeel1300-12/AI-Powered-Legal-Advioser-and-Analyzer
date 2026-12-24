@@ -99,6 +99,8 @@ V["users"] = {**obj(["email", "passwordHash", "role", "status", "fullName", "sec
     "city": opt(STR, maxLength=60),
     "preferredLanguage": e(["en", "ur"], nullable=True),
     "avatarDocumentId": opt(OID),
+    "googleId": opt(STR, maxLength=64),          # the account number Google uses, only for people who sign in with Google
+    "passwordSet": opt("bool"),                  # false: signed up with Google and has not chosen a password
     "emailVerifiedAt": opt(DATE),
     "phoneVerifiedAt": opt(DATE),
     "security": obj(["failedLoginCount", "tokenVersion"], {
@@ -340,7 +342,7 @@ V["case_notes"] = obj(["caseId", "lawyerId", "body", "createdAt"], {
 V["legal_sources"] = obj(["title", "type", "year", "legalArea", "officialUrl", "status", "sectionCount", "createdAt", "updatedAt"], {
     "title": s(5, 200), "type": e(KB_TYPES), "year": t(INT, minimum=1800, maximum=2100), "legalArea": e(LEGAL_AREAS),
     "officialUrl": s(10, 500, pattern=r"^https://"), "status": e(KB_STATUS), "sectionCount": t(INT, minimum=0),
-    "appliesIn": e(["punjab", "islamabad", "pakistan", "punjab_version"], nullable=True),      # punjab_version: a federal Act as adapted for Punjab
+    "appliesIn": e(["punjab", "islamabad", "sindh", "kp", "balochistan", "pakistan", "punjab_version"], nullable=True),      # punjab_version: a federal Act as adapted for Punjab
     "addedBy": opt(OID), "verifiedBy": opt(OID), "verifiedAt": opt(DATE), **TS,
 })
 V["legal_sections"] = obj(["sourceId", "sectionNo", "text", "createdAt", "updatedAt"], {
@@ -357,6 +359,7 @@ IX: dict[str, list[IndexModel]] = {
     "users": [
         IndexModel([("email", ASC)], unique=True, name="uniq_email"),
         IndexModel([("phone", ASC)], unique=True, name="uniq_phone", partialFilterExpression={"phone": {"$type": "string"}}),
+        IndexModel([("googleId", ASC)], unique=True, name="uniq_google", partialFilterExpression={"googleId": {"$type": "string"}}),
         IndexModel([("role", ASC), ("status", ASC), ("createdAt", DESC)], name="role_status_created"),
     ],
     "lawyers": [

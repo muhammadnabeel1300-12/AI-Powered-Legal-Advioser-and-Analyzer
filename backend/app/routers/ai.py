@@ -100,13 +100,13 @@ class AnalysisIn(BaseModel):
 
 class AskIn(BaseModel):
     question: str = Field(min_length=2, max_length=2000)
-    place: str | None = Field(None, pattern="^(punjab|islamabad|other)$")
+    place: str | None = Field(None, pattern="^(punjab|islamabad|sindh|kp|balochistan|other)$")
 
 
 class MatchIn(BaseModel):
     documentId: str
     sessionId: str | None = None
-    place: str | None = Field(None, pattern="^(punjab|islamabad|other)$")
+    place: str | None = Field(None, pattern="^(punjab|islamabad|sindh|kp|balochistan|other)$")
     ocrText: str | None = Field(None, max_length=60_000)      # text the citizen's own browser read from a scan or photo
 
 

@@ -13,7 +13,7 @@ from app.db import get_db
 from app.schema import ensure_schema
 from app.utils import now
 
-SCOPE = {"Punjab": "punjab", "Islamabad": "islamabad", "Pakistan": "pakistan"}
+SCOPE = {"Punjab": "punjab", "Islamabad": "islamabad", "Pakistan": "pakistan", "Sindh": "sindh", "Khyber Pakhtunkhwa": "kp", "Balochistan": "balochistan"}
 FEDERAL_IN_PUNJAB = {"8c", "36a", "8a", "777a", "177"}      # federal Acts, published in the version that applies in Punjab
 PART = 18000
 

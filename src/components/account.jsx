@@ -10,29 +10,29 @@ import { pwError, PW_HINT } from '../lib/validate'
 export function PasswordForm() {
   const empty = { cur: '', nw: '', cf: '' }
   const [pw, setPw] = useState(empty); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false)
-  const toast = useToast()
+  const toast = useToast(); const { user, reload } = useSession(); const first = user?.hasPassword === false      // signed up with Google
   const up = k => e => { setPw({ ...pw, [k]: e.target.value }); setErr({ ...err, [k]: undefined }) }
   const submit = async ev => {
     ev.preventDefault()
     const e = {}; const ne = pwError(pw.nw)
-    if (!pw.cur) e.cur = 'Enter your current password.'
+    if (!first && !pw.cur) e.cur = 'Enter your current password.'
     if (ne) e.nw = ne
     if (!pw.cf || pw.cf !== pw.nw) e.cf = 'Both new passwords must match.'
     setErr(e); if (Object.keys(e).length) return
     setBusy(true)
     try {
       setAccessToken((await api.post('/auth/password/change', { currentPassword: pw.cur, newPassword: pw.nw })).accessToken)
-      setPw(empty); toast('Password updated. You were signed out on other devices.')
-    } catch (ex) { setErr(ex.fields?.newPassword ? { nw: ex.fields.newPassword } : { cur: ex.message }) } finally { setBusy(false) }
+      setPw(empty); toast(first ? 'Password saved. You can now also log in with your email and password.' : 'Password updated. You were signed out on other devices.'); if (first) await reload()
+    } catch (ex) { setErr(ex.fields?.newPassword ? { nw: ex.fields.newPassword } : { [first ? 'nw' : 'cur']: ex.message }) } finally { setBusy(false) }
   }
   return (
     <form onSubmit={submit} noValidate>
       <div className="prof-form">
-        <div className="span2"><Field label="Current password" error={err.cur} required><input className="input" type="password" autoComplete="current-password" value={pw.cur} onChange={up('cur')} /></Field></div>
+        {first ? <p className="span2 muted" style={{ fontSize: 13 }}>You sign in with Google and have no password yet. Choose one if you also want to log in with your email.</p> : <div className="span2"><Field label="Current password" error={err.cur} required><input className="input" type="password" autoComplete="current-password" value={pw.cur} onChange={up('cur')} /></Field></div>}
         <Field label="New password" error={err.nw} required hint={PW_HINT}><input className="input" type="password" autoComplete="new-password" value={pw.nw} onChange={up('nw')} /></Field>
         <Field label="Confirm new password" error={err.cf} required><input className="input" type="password" autoComplete="new-password" value={pw.cf} onChange={up('cf')} /></Field>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Updating…' : 'Update password'}</Btn></div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : first ? 'Save password' : 'Update password'}</Btn></div>
     </form>
   )
 }

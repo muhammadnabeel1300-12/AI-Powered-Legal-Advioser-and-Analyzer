@@ -11,10 +11,10 @@ import { api } from '../../lib/api'
 import { lawLines } from '../../lib/law'
 import { readScan } from '../../lib/ocr'
 
-const PLACES = [['punjab', 'Punjab'], ['islamabad', 'Islamabad'], ['other', 'Another province or area']]
-const placeFrom = t => /islamabad/i.test(t) ? 'islamabad' : /punjab|lahore|rawalpindi|faisalabad|multan/i.test(t) ? 'punjab' : /another|other|sindh|karachi|kpk|khyber|peshawar|baloch|quetta|gilgit|kashmir/i.test(t) ? 'other' : null
+const PLACES = [['punjab', 'Punjab'], ['islamabad', 'Islamabad'], ['sindh', 'Sindh'], ['kp', 'Khyber Pakhtunkhwa'], ['balochistan', 'Balochistan'], ['other', 'Another area']]
+const placeFrom = t => /islamabad/i.test(t) ? 'islamabad' : /punjab|lahore|rawalpindi|faisalabad|multan/i.test(t) ? 'punjab' : /sindh|karachi|hyderabad|sukkur/i.test(t) ? 'sindh' : /\bkpk?\b|khyber|pakhtunkhwa|peshawar|swat/i.test(t) ? 'kp' : /baloch|quetta/i.test(t) ? 'balochistan' : /another|other|gilgit|kashmir/i.test(t) ? 'other' : null
 const AREA = { property: 'Property law', family: 'Family law' }
-const APPLIES = { punjab: 'Applies in Punjab', islamabad: 'Applies in Islamabad', pakistan: 'Federal law', punjab_version: 'Federal law, Punjab version' }
+const APPLIES = { punjab: 'Applies in Punjab', islamabad: 'Applies in Islamabad', sindh: 'Applies in Sindh', kp: 'Applies in Khyber Pakhtunkhwa', balochistan: 'Applies in Balochistan', pakistan: 'Federal law', punjab_version: 'Federal law, Punjab version' }
 const ROMAN = /\b(hai|hain|mera|meri|mere|mujhe|nahi|nahin|kya|kaise|raha|rahi|karna|chahiye|ghar se|shohar|biwi|kiraya|zameen)\b/i
 const EXAMPLES = ['My landlord wants me to leave the shop', 'How do I apply for khula?', 'My brothers are not giving me my share in our father’s property']
 // verified lawyers of the matched area, best rated first (from the server)
@@ -99,7 +99,7 @@ function Answer({ m, onSrc, onConnect, nav, toast, onVote, problem }) {
       <div className="ans-block ans-sum">{doc ? <>I read the text of <b>{m.name}</b>{m.ocr ? ` from the picture${m.ocr.pages > m.ocr.read ? ` (first ${m.ocr.read} of ${m.ocr.pages} pages)` : ''}, so some words may be misread,` : ''} and searched for sections on the same subject. </> : null}
         {m.secs.length === 1 ? 'This section' : `These ${m.secs.length} sections`} of verified {AREA[m.area]?.toLowerCase() || 'law'} {m.secs.length === 1 ? 'is' : 'are'} the closest match. The text is quoted word for word. How it applies to you depends on your facts, so check with a lawyer before you act.</div>
       {m.words?.length > 0 && <InSimpleWords m={m} onSrc={onSrc} />}
-      {m.place === 'other' && <div className="callout gold" style={{ fontSize: 12.5, marginBottom: 10 }}><AlertTriangle size={15} color="var(--gold)" /><span>I do not have the provincial laws of your area yet. Only laws made for all of Pakistan are shown, some in the version used in Punjab.</span></div>}
+      {m.place === 'other' && <div className="callout gold" style={{ fontSize: 12.5, marginBottom: 10 }}><AlertTriangle size={15} color="var(--gold)" /><span>I do not have the regional laws of your area. Only laws made for all of Pakistan are shown, some in the version used in Punjab.</span></div>}
       <div className="ans-block ans-law"><h5><ScrollText size={13} />Sections found ({m.secs.length})</h5>
         <div className="res-list">{m.secs.map(x => <SectionCard key={x.sourceId + x.sectionNo} x={x} onSrc={onSrc} doc={doc} />)}</div></div>
       {m.mode !== 'chat' && !doc && <><Lawyers area={m.area} onConnect={onConnect} nav={nav} problem={problem} /><AgentSteps steps={m.steps} /></>}

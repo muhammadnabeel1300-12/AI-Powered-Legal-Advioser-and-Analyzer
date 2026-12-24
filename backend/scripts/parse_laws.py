@@ -12,6 +12,9 @@ from pathlib import Path
 
 PL = "https://www.punjablaws.gov.pk/lawspdf/"
 PC = "https://pakistancode.gov.pk/pdffiles/administrator"
+SI = "https://sindhlaws.gov.pk/LawDocument.aspx?PubID="
+KP = "https://kpcode.kp.gov.pk/uploads/"
+BA = "https://balochistancode.gob.pk/lawdir/"
 # key: (title, type, year, area, where it applies, official PDF)
 LAWS = {
     "498": ("Punjab Rented Premises Act 2009", "Act", 2009, "property", "Punjab", PL + "498.pdf"),
@@ -33,14 +36,28 @@ LAWS = {
     "135": ("West Pakistan Muslim Personal Law (Shariat) Application Act 1962", "Act", 1962, "family", "Punjab", PL + "135.pdf"),
     "2634": ("Punjab Protection of Women against Violence Act 2016", "Act", 2016, "family", "Punjab", PL + "2634.pdf"),
     "3009": ("Punjab Child Marriage Restraint Act 2026", "Act", 2026, "family", "Punjab", PL + "3009.pdf"),
+    "si_rent": ("Sindh Rented Premises Ordinance 1979", "Ordinance", 1979, "property", "Sindh", SI + "PUB-15-000484&Lang=EN"),
+    "si_letters": ("Sindh Letters of Administration and Succession Certificates Act 2021", "Act", 2021, "property", "Sindh", SI + "PUB-NEW-26-000093&Lang=EN"),
+    "si_dv": ("Sindh Domestic Violence (Prevention and Protection) Act 2013", "Act", 2013, "family", "Sindh", SI + "PUB-NEW-18-000141&Lang=EN"),
+    "si_child": ("Sindh Child Marriages Restraint Act 2013", "Act", 2013, "family", "Sindh", SI + "PUB-15-000083&Lang=EN"),
+    "kp_rent": ("West Pakistan Urban Rent Restriction Ordinance 1959 (Khyber Pakhtunkhwa)", "Ordinance", 1959, "property", "Khyber Pakhtunkhwa", KP + "1959_06_THE_WEST_PAKISTAN_URBAN_RENT_RESTRICTION_ORDINANCE_1959.pdf"),
+    "kp_women": ("Khyber Pakhtunkhwa Enforcement of Women's Property Rights Act 2019", "Act", 2019, "property", "Khyber Pakhtunkhwa", KP + "The_Khyber_Pakhtunkhwa_Enforcement_of_Womens_Property_Rights_Act_2019.pdf"),
+    "kp_letters": ("Khyber Pakhtunkhwa Letters of Administration and Succession Certificates Act 2021", "Act", 2021, "property", "Khyber Pakhtunkhwa", KP + "THE_KHYBER_PAKHTUNKHWA_LETTERS_OF_ADMINISTRATION_AND_SUCCESSION_CERTIFICATES_ACT_2021.pdf"),
+    "kp_preempt": ("Khyber Pakhtunkhwa Pre-emption Act 1987", "Act", 1987, "property", "Khyber Pakhtunkhwa", KP + "1987_10_THE_NORTH_WEST_FRONTIER_PROVINCE_PRE_EMPTION_ACT_1987.pdf"),
+    "kp_dv": ("Khyber Pakhtunkhwa Domestic Violence against Women (Prevention and Protection) Act 2021", "Act", 2021, "family", "Khyber Pakhtunkhwa", KP + "The_Khyber_Pakhtunkhwa_Domestic_Violence_Against_Women_Prevention_and_Protection_Act_2021.pdf"),
+    "kp_shariat": ("West Pakistan Muslim Personal Law (Shariat) Application Act 1962 (Khyber Pakhtunkhwa)", "Act", 1962, "family", "Khyber Pakhtunkhwa", KP + "The_West_Pakistan_Muslim_Personal_Law.pdf"),
+    "ba_rent": ("Balochistan Urban Rent Restriction Ordinance 1959", "Ordinance", 1959, "property", "Balochistan", BA + "e24d903e-c970-4b21-bc87-04870c26550f.pdf"),
+    "ba_dv": ("Balochistan Domestic Violence (Prevention and Protection) Act 2014", "Act", 2014, "family", "Balochistan", BA + "a009844f-d396-433d-a3b7-716e69f6e53a.pdf"),
+    "ba_child": ("Balochistan Child Marriages Restraint Act 2025", "Act", 2025, "family", "Balochistan", BA + "f7f31001-7c81-4e06-abf7-25b4ab44d06e.pdf"),
 }
 START = re.compile(r"^(?:\d{1,2}(?=\[))?[\[“\"*]*(\d{1,3})\s?-?([A-Z]{0,2})\s?(?:\.|(?=\s[A-Z][a-z]))\s*[\[“\"*]*(.*)$")
-HEADER = re.compile(r"^(page \d+ of \d+|.{0,12}the punjab laws.{0,12}|updated till.*|\W*)$", re.I)
+HEADER = re.compile(r"^(page \d+ of \d+|\d+\s*\|\s*p\s?a\s?g\s?e|.{0,12}the punjab laws.{0,12}|updated till.*|\W*)$", re.I)
 CHAPTER = re.compile(r"^\W*\d{0,2}\W*(CHAPTER|PART)\s*[–—-]?\s*[IVXLC]+[A-Z]?\W*$", re.I)
 
 
-def lines(pdf):
-    """(text, is it bold at the start) for every line of the body, without footnotes and footnote numbers."""
+def lines(pdf, left=0.0, right=1.0):
+    """(text, is it bold at the start) for every line of the body, without footnotes and footnote numbers.
+    left/right: the part of the page width that holds the text, when headings stand in a margin column."""
     import fitz
     doc = fitz.open(pdf)
     sizes = Counter()
@@ -50,6 +67,7 @@ def lines(pdf):
         for b in p.get_text("dict")["blocks"]:
             for ln in b.get("lines", []):
                 sp = [s for s in ln["spans"] if s["text"]]
+                sp = [s for s in sp if left <= s["bbox"][0] / p.rect.width < right]
                 rows += [(round(s["origin"][1]), s["bbox"][0], s) for s in sp]
                 for s in sp:
                     sizes[round(s["size"])] += len(s["text"].strip())
@@ -84,6 +102,7 @@ def order(no):
     return int(m[1]), m[2]
 
 
+MONTH = r"(January|February|March|April|May|June|July|August|September|October|November|December)\W+\d{4}"
 DASH = "\u2010-\u2015\u2e3a\u2e3b"      # every kind of long dash the official files use
 key_of = lambda t: re.sub(r"[^a-z]", "", t.lower())[:16]
 
@@ -94,7 +113,7 @@ def split(rows):
     toc = {}
     for i, (t, _) in enumerate(rows[:start]):
         m = START.match(t)
-        if m and m[3]:
+        if m and m[3] and not re.match(MONTH, m[3]):      # a date above the title is not an entry of the contents
             more = rows[i + 1][0] if i + 1 < start and not START.match(rows[i + 1][0]) and rows[i + 1][0][:1].islower() else ""
             toc[m[1] + m[2]] = f"{m[3]} {more}".strip(" .[]")
     final = max((order(n) for n in toc), default=(0, ""))
@@ -142,11 +161,57 @@ def split(rows):
     return out, missing
 
 
+# laws with their headings in a margin column: where the text begins and ends across the page
+COLUMNS = {"si_rent": (0, .72), "si_letters": (0, .725), "si_dv": (0, .72), "si_child": (0, .72), "kp_rent": (0, .84), "kp_preempt": (0, .745), "kp_shariat": (0, .84),
+           "kp_women": (0, 1), "ba_rent": (.27, 1), "ba_dv": (.33, 1), "ba_child": (.27, 1)}
+ENACT = re.compile(r"(enacted as\s*follows|following\s*(act|ordinance))\W*$", re.I)
+NUMBER = re.compile(r"^[\[{(\"“'\s]*(\d{1,2})\s?-?\s?([A-Z]?)[\"”\]\s]*(?:\.|(?=\(1\))|(?<=\])|(?=\*{3})|(?<=[A-Z]) )\s*(.*)$")
+PAGE_TITLE = re.compile(r"^\W*(sindh act no|west pakistan ordinance no|sind ordinance no).{3,20}of \d{4}\W*$", re.I)
+
+
+def split_columns(pdf, left, right):
+    """Headings come from the list of contents, the text only from the text column. Numbers must follow the contents."""
+    full, body = ([(re.sub(r"^l\.", "1.", t), b) for t, b in rows if not PAGE_TITLE.match(t)] for rows in (lines(pdf), lines(pdf, left, right)))
+    toc = {}
+    for t, _ in full[:next(i for i, (t, _) in enumerate(full) if ENACT.search(t))]:
+        m = NUMBER.match(t)
+        if m and not re.match(MONTH, m[3]) and order(m[1] + m[2]) > max(map(order, toc), default=(0, "")):
+            toc[m[1] + m[2]] = m[3]
+        elif toc and not re.match(r"^\W*(an?\b|preamble|whereas|schedule|to\b|\(|sindh act|west pakistan|\d+\s*\w+,? \d{4})", t, re.I) and len(toc) > 1:
+            last = list(toc)[-1]
+            if not re.search(r"\.\W*$", toc[last]):
+                toc[last] += " " + t
+    want, secs = list(toc), []
+    for t, _ in body[next(i for i, (t, _) in enumerate(body) if ENACT.search(t)) + 1:]:
+        if len(secs) >= len(want) - 1 and re.match(r"^\W*(the )?(first |second )?schedule\b", t, re.I) and len(t) < 60:
+            break
+        m, at = NUMBER.match(t), want.index(secs[-1]["no"]) + 1 if secs else 0
+        last = order(secs[-1]["no"]) if secs else (0, "")
+        added = m and m[2] and (int(m[1]), m[2]) == (last[0], chr(ord(last[1]) + 1) if last[1] else "A") and m[1] + m[2] not in want      # an inserted section the contents forget
+        if added:
+            toc[m[1] + m[2]] = ""
+            want.insert(at, m[1] + m[2])
+        if m and m[1] + m[2] in want[at:at + 3] and not re.match(r"^\d{4}", m[3]):
+            secs.append({"no": m[1] + m[2], "text": m[3]})
+        elif secs:
+            secs[-1]["text"] += " " + t
+    out = []
+    for s in secs:
+        text = re.sub(r"\s+", " ", s["text"]).strip(" _")
+        head = re.sub(r"\s+", " ", toc[s["no"]]).strip(" .[]*")
+        if head and text.lower().startswith(head.lower()):
+            text = text[len(head):].lstrip(" .:" + "–—―-")
+        if len(re.sub(r"[^A-Za-z]", "", text)) >= 20:
+            out.append({"no": s["no"], "heading": head[:300], "text": text})
+    return out, [n for n in want if n not in {x["no"] for x in out}]
+
+
 def main(folder):
     dest = Path(__file__).parents[1] / "data" / "laws"
     dest.mkdir(parents=True, exist_ok=True)
     for key, (title, kind, year, area, place, url) in LAWS.items():
-        secs, missing = split(lines(Path(folder) / f"{key}.pdf"))
+        pdf = Path(folder) / f"{key}.pdf"
+        secs, missing = split_columns(pdf, *COLUMNS[key]) if key in COLUMNS else split(lines(pdf))
         data = {"title": title, "type": kind, "year": year, "legalArea": area, "appliesIn": place, "officialUrl": url, "sections": secs}
         (dest / f"{key}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{key:5} {len(secs):4} sections, last {secs[-1]['no']}, no heading {sum(not s['heading'] for s in secs)}, longest {max(len(s['text']) for s in secs)}, in the contents but not found: {missing}")

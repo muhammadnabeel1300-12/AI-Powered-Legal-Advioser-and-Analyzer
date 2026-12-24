@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     llm_daily_total: int = 95                    # the free plan allows 100 requests a day
     llm_daily_user: int = 15
 
+    # "Continue with Google". The client ID is public; empty = the button says it is not available yet.
+    google_client_id: str = ""
+
+    # Search by meaning (Qdrant). Empty address = the Qdrant engine runs inside this server.
+    search_by_meaning: bool = True
+    qdrant_url: str = ""
+    qdrant_api_key: str = ""
+
     code_minutes: int = 15                       # verification and reset codes
     max_code_attempts: int = 5
     max_failed_logins: int = 5

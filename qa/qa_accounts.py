@@ -69,7 +69,7 @@ try:
 
       # ---- forgot password -> code -> new password -> login
       NEW = 'Qa@newpass2026'
-      pg = fresh(); pg.goto(B + '/forgot-password'); pg.get_by_label('Email or Phone Number').fill(CIT['email']); pg.get_by_role('button', name='Send Reset Link').click()
+      pg = fresh(); pg.goto(B + '/forgot-password'); pg.get_by_label('Email or Phone Number').fill(CIT['email']); pg.get_by_role('button', name='Send Code').click()
       type_code(pg, code_from_hint(pg))
       pg.get_by_label('New Password').fill(NEW); pg.get_by_label('Confirm Password').fill(NEW); pg.get_by_role('button', name='Reset Password').click()
       ok('Forgot password resets with the code', seen(pg, 'Password Reset Successful!'))
