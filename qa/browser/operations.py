@@ -13,4 +13,4 @@ with suite("operations") as run:
     a.goto(ADMIN+'/admin/system'); a.get_by_text('files encrypted').wait_for(); a.get_by_role('button',name='Check now').click(); a.get_by_text('No duplicate, orphaned or invalid records').wait_for(); run.check('system page and record check',True); run.shot(a,'adm_sys',full_page=True)
     for path in ('complaints','documents','system'):
         a.set_viewport_size({'width':375,'height':812}); a.goto(ADMIN+'/admin/'+path); a.wait_for_timeout(900); w=a.evaluate('document.documentElement.scrollWidth'); run.check('phone width '+path,w<=376,w)
-    g.goto(SITE+'/admin/system'); g.wait_for_timeout(700); run.check('citizen cannot open the admin page','/admin/system' not in g.url)
+    asked=[]; g.on('request',lambda r:asked.append(r.url) if '/api/admin' in r.url else None); g.goto(SITE+'/admin/system'); g.wait_for_url('**/user/dashboard'); run.check('citizen cannot open the admin page',not asked,asked)
