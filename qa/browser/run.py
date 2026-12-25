@@ -7,6 +7,7 @@ The database insaaf_e2e on this computer is emptied first. No other database is 
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,7 +43,7 @@ def main():
     vite = [node, str(ROOT / "node_modules" / "vite" / "bin" / "vite.js"), "preview", "--strictPort", "--port"]
     web = {**os.environ, "VITE_API_TARGET": "http://127.0.0.1:8021"}
     panel = ROOT / "admin-panel"
-    started = [subprocess.Popen([PY, "-m", "uvicorn", "app.main:app", "--port", "8021", "--log-level", "warning"], cwd=BACK, env=env), subprocess.Popen([*vite, "5291"], cwd=ROOT, env=web, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
+    started = [subprocess.Popen([PY, "-m", "uvicorn", "app.main:app", "--port", "8021"], cwd=BACK, env=env, stdout=(OUT / "server.log").open("w"), stderr=subprocess.STDOUT), subprocess.Popen([*vite, "5291"], cwd=ROOT, env=web, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
     if (panel / "dist").exists():
         started.append(subprocess.Popen([*vite, "5292"], cwd=panel, env=web, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     try:
@@ -54,7 +55,13 @@ def main():
                 time.sleep(.5)
         qa = {**os.environ, "QA_ADMIN_SITE": "http://localhost:5292" if len(started) == 3 else "http://localhost:5291", "QA_OUT": str(OUT), "PYTHONIOENCODING": "utf-8"}
         tests = {s: subprocess.Popen([sys.executable, str(Path(__file__).with_name(f"{s}.py"))], env=qa) for s in SUITES}
-        end = time.time() + 170
+        shots = OUT / "flows"
+        shots.mkdir(exist_ok=True)
+        flow = lambda f, *a: subprocess.Popen([sys.executable, str(ROOT / "qa" / f), "http://localhost:5291", str(shots), *a], env=qa, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")      # noqa: E731
+        extra = {"flows": flow("qa_flows.py").communicate(timeout=120)[0]}                  # makes the accounts that the page check uses
+        pages = {f"pages_{w}": flow("qa_pages.py", w) for w in ("user", "lawyer", "admin")}
+        extra.update({k: p.communicate(timeout=120)[0] for k, p in pages.items()})
+        end = time.time() + 60
         for p in tests.values():
             try:
                 p.wait(max(1, end - time.time()))
@@ -67,6 +74,10 @@ def main():
     for s in SUITES:
         f = OUT / f"{s}.json"
         rows += json.loads(f.read_text(encoding="utf-8")) if f.exists() else [{"suite": s, "test": "the whole file", "result": "Not Tested", "info": "it did not finish"}]
+    for s, text in extra.items():
+        found = re.findall(r"^(PASS|FAIL) (.+)$", text, re.M)
+        rows += [{"suite": s, "test": t.strip()[:120], "result": "Passed" if r == "PASS" else "Failed", "info": "" if r == "PASS" else t[:300]} for r, t in found] or [{"suite": s, "test": "the whole file", "result": "Failed", "info": text[-300:]}]
+        print(s, sum(r == "PASS" for r, _ in found), "of", len(found), *[f"\n  FAIL {t[:300]}" for r, t in found if r == "FAIL"], *[f"\n  {x[:250]}" for x in text.split("\n") if x.strip() and not x.startswith(("PASS", "FAIL"))][-6:])
     good = sum(r["result"] == "Passed" for r in rows)
     cells = "".join(f"<tr class='{r['result'].split()[0]}'><td>{r['suite']}</td><td>{html.escape(r['test'])}</td><td>{r['result']}</td><td>{html.escape(r['info'])}</td></tr>" for r in rows)
     (OUT / "browser_report.html").write_text(f"<!doctype html><meta charset=utf-8><title>Browser tests</title><style>body{{font:15px sans-serif;margin:30px}}td,th{{border:1px solid #ccc;padding:6px 10px;text-align:left}}table{{border-collapse:collapse}}.Failed,.Not{{background:#fde2e2}}</style><h1>Browser tests</h1><p>{time.strftime('%d %B %Y, %H:%M')}. Passed: {good} of {len(rows)}.</p><table><tr><th>Part</th><th>Test</th><th>Result</th><th>Details</th></tr>{cells}</table>", encoding="utf-8")

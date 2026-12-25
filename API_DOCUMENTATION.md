@@ -1,5 +1,7 @@
 # API Documentation
 
+> The current version, made from the code, is [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md). This page has more explanation but may be older.
+
 Base URL: `http://127.0.0.1:8000/api` (through the front end: `/api`). Live, clickable docs: http://127.0.0.1:8000/api/docs.
 
 ## Conventions

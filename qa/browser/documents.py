@@ -21,8 +21,8 @@ with suite("documents") as run:
     up.set_input_files(str(TMP/'fake.pdf')); g.get_by_text('fake.pdf: ').wait_for(); run.check('false pdf refused',True)
     up.set_input_files([str(FILES/'rent.docx'),str(FILES/'old.doc'),str(TMP/'notice.png')]); g.get_by_role('link',name='notice.png',exact=True).wait_for()
     for n in ('rent.docx','old.doc'):
-        g.goto(SITE+'/user/documents'); g.get_by_role('link',name=n,exact=True).click(); g.get_by_role('button',name='Analyse document').click(); g.locator('.dv-sum').wait_for(); run.check(n,'rent agreement' in g.locator('.dv-sum').inner_text() and g.get_by_text('Mst. Sara Khan',exact=True).count()==1)
-    g.goto(SITE+'/user/documents'); g.get_by_role('link',name='rent.docx',exact=True).click(); g.locator('.dv-sum').wait_for(); run.check('analysis kept after reload',True)
+        g.goto(SITE+'/user/documents'); g.get_by_role('link',name=n,exact=True).click(); g.get_by_role('button',name='Analyse document').click(); g.locator('.dv-sum').wait_for(timeout=30000); run.check(n,'rent agreement' in g.locator('.dv-sum').inner_text() and g.get_by_text('Mst. Sara Khan',exact=True).count()==1)
+    g.goto(SITE+'/user/documents'); g.get_by_role('link',name='rent.docx',exact=True).click(); g.locator('.dv-sum').wait_for(timeout=30000); run.check('analysis kept after reload',True)
     q=g.get_by_label('Your question about this document'); q.fill('How much is the rent?'); q.press('Enter'); g.get_by_text('fit best').or_(g.get_by_text('The document says')).first.wait_for(); run.check('question answered','45,000' in g.locator('.dv-ask + div').inner_text())
     q.fill('Can I keep a dog?'); q.press('Enter'); g.wait_for_timeout(1500); run.shot(g,'ask'); g.get_by_text('I did not find an answer').wait_for(); run.check('no answer is said plainly, first answer stays','45,000' in g.locator('.dv-ask + div').inner_text())
     run.shot(g,'doc',full_page=True)

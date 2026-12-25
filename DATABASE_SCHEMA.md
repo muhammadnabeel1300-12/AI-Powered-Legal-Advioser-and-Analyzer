@@ -1,5 +1,7 @@
 # Database Schema
 
+> The current version, made from the code, is [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md). This page has more explanation but may be older.
+
 Database: `pakistan_legal_advisor`. Every collection has a `$jsonSchema` validator with `validationLevel: strict` and `validationAction: error`, so a bad document is rejected by MongoDB itself, not only by the API. The source of truth is `backend/app/schema.py`; this file describes it.
 
 Conventions: field names are camelCase; ids are `ObjectId`; times are UTC `date`; money is an integer number of **paisa** (`amountMinor`), never a floating-point number. "R" = required, "O" = optional (may be null).

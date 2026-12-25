@@ -13,10 +13,11 @@ A web platform that helps people in Pakistan understand **property** and **famil
 ## What it does
 
 **Citizen portal**
-- Ask AI Assistant: quotes the sections that match a question, with a link to the official text. Agent mode also shows its steps and suggests verified lawyers. Attach a PDF with text to find sections on the same subject.
+- Ask AI Assistant: quotes the sections that match a question, with a link to the official text. Agent mode also shows its steps and suggests verified lawyers. Attach a document to find sections on the same subject.
 - Find a Lawyer: verified lawyers only, filtered by city, with fee and experience. Book a consultation with explicit consent for what is shared.
 - Messages open only after the lawyer accepts. Documents are shared privately inside that chat.
-- Track cases, keep personal documents (PDF/JPG/PNG up to 4 MB), see appointments, payment records and notifications.
+- My Documents (PDF, Word, TXT, JPG, PNG up to 4 MB): type, dates, people, amounts, clauses, missing points, questions, and who opened a file. Files are stored encrypted.
+- View Laws with search inside the verified laws. Cases, appointments, complaints, payment records and notifications.
 
 **Lawyer portal**
 - Accept or decline consultation requests, chat with clients, manage cases, appointments, calendar, earnings and reviews.
@@ -25,13 +26,14 @@ A web platform that helps people in Pakistan understand **property** and **famil
 **Admin portal**
 - Verify, suspend or reject lawyers. Manage citizens, cases, the legal knowledge base and announcements.
 - Super Admin and Permissioned Admin roles. A Permissioned Admin sees only the modules the Super Admin allows, and the server enforces this too.
+- Complaints, an overview of documents without names or content, and a System page with database sizes, record checks and server errors.
 - Audit log, admin activity log, lawyer approval history, analytics and AI usage, all computed from the database.
 
 ### Current status
 
 - The portals, the API and the database are working.
-- The assistant **finds and quotes sections of verified laws** (`backend/app/services/law_search.py`). Two searches are joined: a word search with everyday and Roman Urdu words mapped to legal ones, and a search by meaning (`services/meaning.py`: the Qdrant engine and a small open model, both inside the API, so a question never leaves the server). 32 laws are included: federal, Punjab, Islamabad, Sindh, Khyber Pakhtunkhwa and Balochistan. After changing a law text run `python -m scripts.embed_laws`. With `LLM_API_KEY` set (free at https://console.groq.com/keys), a language model also explains the quoted sections in simple words; every sentence must cite a section and may not contain a number the section does not (`services/explain.py`). Photos and scans with printed English text are read inside the browser (`src/lib/ocr.js`). Load the laws with `python -m scripts.load_laws`; an administrator must then read and verify each one under Legal Knowledge Base before the assistant uses it.
-- The **legal knowledge base is empty** until verified Acts are ingested.
+- The assistant **finds and quotes sections of verified laws** (`backend/app/services/law_search.py`). Two searches are joined: a word search with everyday and Roman Urdu words mapped to legal ones, and a search by meaning (`services/meaning.py`: the Qdrant engine and a small open model, both inside the API, so a question never leaves the server). 38 laws are included: property and family laws of Pakistan, Punjab, Islamabad, Sindh, Khyber Pakhtunkhwa and Balochistan, and six general ones (Constitution, PPC, CrPC, CPC, Qanun-e-Shahadat, Contract Act). After changing a law text run `python -m scripts.embed_laws`. With `LLM_API_KEY` set (free at https://console.groq.com/keys), a language model also explains the quoted sections in simple words; every sentence must cite a section and may not contain a number the section does not (`services/explain.py`). Photos and scans with printed English text are read inside the browser (`src/lib/ocr.js`). Load the laws with `python -m scripts.load_laws`; an administrator must then read and verify each one under Legal Knowledge Base before the assistant uses it.
+- **A law is shown only after an administrator has verified it.** An administrator can also add or replace a text without code; earlier texts are kept.
 - **No payment gateway is connected.** Payments are recorded as "initiated" and are never marked paid without the provider's confirmation.
 
 ## Run it on your computer
@@ -96,17 +98,16 @@ qa/                 Playwright browser tests
 
 ## Tests
 
-| Test | What it covers | How to run |
+| Test | Amount | Command (project folder) |
 |---|---|---|
-| `backend/tests` | 85 API, database, hosting and knowledge base tests, run on a separate test database | `cd backend` then `.venv\Scripts\python -m pytest` |
-| `qa/qa_api_integration.py` | 33 browser checks on the real API. Creates its own `qa.*@example.com` accounts and removes them afterwards, so it works on an empty database | Backend + `npm run dev`, then `python qa/qa_api_integration.py` |
-| `qa/qa_accounts.py` | 13 checks of account creation through the web forms: citizen sign-up, login by email and mobile, 4-step lawyer registration with code and licence upload, forgot password. Removes its accounts afterwards | Backend + `npm run dev`, then `python qa/qa_accounts.py` |
-| `qa/qa_flows.py` | 18 main flows in a browser: sign-up, login by role, case, upload, lawyer approval, consultation, chat, private notes | See the top of the file. Use a throwaway database |
-| `qa/qa_pages.py` | Opens all 40 portal pages and reports browser and API errors | After `qa_flows.py` |
+| Server and database | 265 | `cd backend`, then `.venv\Scripts\python -m pytest` |
+| Website parts | 47 | `npm test` |
+| API collection (Postman/Newman) | 43 checks | `start-test-env.bat`, then `npm run test:api` |
+| Browser (Playwright) | 104 checks | `npm run build`, then `npm run test:browser` |
 
-The browser tests use Python Playwright. Set `CHROME_PATH` to your Chrome executable. `qa_citizen.py` and `qa_portals.py` test the old demo prototype and no longer apply. `qa_api_integration.py` and `qa_accounts.py` were written before the pages changed and have not been rerun since.
+All use local test databases, never the live one. Details: [docs/AUTOMATION_TESTING_GUIDE.md](docs/AUTOMATION_TESTING_GUIDE.md). `qa_api_integration.py` and `qa_accounts.py` are older and have not been run since the pages changed; `qa_citizen.py` and `qa_portals.py` test a removed prototype.
 
-Sign-ups are rate-limited to 10 per 10 minutes, so wait about 10 minutes between runs of `qa_api_integration.py`.
+`start-test-env.bat` opens a separate test website with one account for every role. The logins are written to `TEST_ACCOUNTS_AND_ACCESS.md`, a local file that is not on GitHub.
 
 ## Put it online
 
@@ -116,12 +117,14 @@ Sign-ups are rate-limited to 10 per 10 minutes, so wait about 10 minutes between
 
 ## Documentation
 
-- [DATABASE_ARCHITECTURE.md](DATABASE_ARCHITECTURE.md): how the data is organised and why
-- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md): every collection, field and index
-- [API_DOCUMENTATION.md](API_DOCUMENTATION.md): endpoints, requests and responses
-- [DATABASE_SECURITY.md](DATABASE_SECURITY.md): passwords, tokens, permissions and privacy
-- [MONGODB_SETUP.md](MONGODB_SETUP.md): installing MongoDB, backup and restore
-- [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md): project background and requirements
+| | |
+|---|---|
+| Start | [Overview](docs/PROJECT_OVERVIEW.md), [Architecture](docs/SYSTEM_ARCHITECTURE.md), [Final report](docs/FINAL_IMPLEMENTATION_REPORT.md) |
+| Use | [Legal documents](docs/LEGAL_DOCUMENT_GUIDE.md), [Knowledge base](docs/LEGAL_KNOWLEDGE_BASE_GUIDE.md), [Super Admin](docs/SUPER_ADMIN_GUIDE.md) |
+| Technical | [API](docs/API_DOCUMENTATION.md), [Database](docs/DATABASE_SCHEMA.md), [Login and roles](docs/AUTHENTICATION_GUIDE.md), [Security](docs/SECURITY_AUDIT.md), [First audit](docs/AUDIT_REPORT.md) |
+| Testing | [Plan](docs/QA_TEST_PLAN.md), [Manual cases](docs/MANUAL_TEST_CASES.md), [Automatic tests](docs/AUTOMATION_TESTING_GUIDE.md), [Bug report](docs/BUG_REPORT_TEMPLATE.md), [Bug register](qa/BUG_REGISTER.csv) |
+| Operation | [Deployment](docs/DEPLOYMENT_GUIDE.md), [Backup](docs/BACKUP_RESTORE_GUIDE.md), [Troubleshooting](docs/TROUBLESHOOTING.md), [MongoDB setup](MONGODB_SETUP.md) |
+| Background | [Database design](DATABASE_ARCHITECTURE.md), [Database security](DATABASE_SECURITY.md), [Project context](PROJECT_CONTEXT.md) |
 
 ## Disclaimer
 
