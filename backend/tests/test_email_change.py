@@ -22,3 +22,16 @@ def test_admin_changes_email_and_password(api, db):
 
 def test_needs_a_login(api):
     assert api.post("/api/auth/email/change", json={"currentPassword": PW, "newEmail": "x@example.com"}).status_code == 401
+
+
+def test_login_set_on_the_server(api, db):
+    import pytest
+    from scripts.set_admin_login import set_login
+    make_admin(db, "locked.boss@example.com", role="super_admin")
+    h = login(api, "locked.boss@example.com", admin=True)
+    for args in (("nobody@example.com", "Fresh@5678"), ("locked.boss@example.com", "short"), ("locked.boss@example.com", "Fresh@5678", "other.boss@example.com")):
+        with pytest.raises(ValueError):
+            set_login(db, *args)
+    assert set_login(db, "locked.boss@example.com", "Fresh@5678", "Free.Boss@example.com") == "free.boss@example.com"
+    assert api.get("/api/auth/me", headers=h).status_code == 401
+    assert login(api, "free.boss@example.com", "Fresh@5678", admin=True)
