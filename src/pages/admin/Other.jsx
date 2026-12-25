@@ -4,7 +4,7 @@ import { Sparkles, CheckCircle2, Timer, FileSearch, Plus, Download, Check, Trash
 import { PageHeader, Counter, ChartTip, Btn, Status, Badge, Modal, Field, useToast, Tabs, Switch, Empty, useTable, SearchBox, Th, Pager, RowAction, Confirm, Avatar, Seg, PageSkeleton } from '../../components/ui'
 import { useOverview } from '../../components/overview'
 import { useSession } from '../../components/session'
-import { PasswordForm, NotificationPrefs, lastSignIn } from '../../components/account'
+import { PasswordForm, EmailForm, NotificationPrefs, lastSignIn } from '../../components/account'
 import { api, ago } from '../../lib/api'
 import { saveCsv } from '../../lib/files'
 import { nameError } from '../../lib/validate'
@@ -206,7 +206,7 @@ function AdminProfile() {
   }
   return <form onSubmit={save} noValidate>
     <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 20 }}><Avatar name={me.name} size={64} /><div><b>{me.name}</b><div className="muted">{me.role}</div></div></div>
-    <div className="row"><Field label="Full name" error={err} required><input className="input" value={name} onChange={e => { setName(e.target.value); setErr('') }} autoComplete="name" /></Field><Field label="Email" hint="Used to sign in. It cannot be changed here."><input className="input" value={me.email} readOnly /></Field></div>
+    <div className="row"><Field label="Full name" error={err} required><input className="input" value={name} onChange={e => { setName(e.target.value); setErr('') }} autoComplete="name" /></Field><Field label="Email" hint="Used to sign in. Change it in the Security tab."><input className="input" value={me.email} readOnly /></Field></div>
     <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" type="submit" disabled={busy || name.trim() === user.fullName}>{busy ? 'Saving…' : 'Save changes'}</Btn></div>
   </form>
 }
@@ -220,7 +220,7 @@ export function AdminSettings() {
       <Tabs id="as" value={tab} onChange={setTab} tabs={can('settings', 'edit') ? ['Profile', 'Security', 'Notifications', 'Platform'] : ['Profile', 'Security', 'Notifications']} />
       <div className="card" style={{ maxWidth: 720 }}>
         {tab === 'Profile' && <AdminProfile />}
-        {tab === 'Security' && <><PasswordForm /><div className="divider" /><div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">{lastSignIn(user)}</span></div></div></>}
+        {tab === 'Security' && <><h3 style={{ marginBottom: 12 }}>Login email</h3><EmailForm /><div className="divider" /><h3 style={{ marginBottom: 12 }}>Password</h3><PasswordForm /><div className="divider" /><div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">{lastSignIn(user)}</span></div></div></>}
         {tab === 'Notifications' && <NotificationPrefs portal="admin" />}
         {tab === 'Platform' && <PlatformSwitches />}
       </div>

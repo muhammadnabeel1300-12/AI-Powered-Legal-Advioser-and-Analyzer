@@ -399,6 +399,31 @@ def reset_password(body: ResetIn, request: Request, db: Database = Depends(get_d
     return {"reset": True}
 
 
+class EmailIn(BaseModel):
+    currentPassword: str = Field(min_length=1, max_length=128)
+    newEmail: EmailStr
+
+
+@router.post("/email/change", dependencies=[Depends(rate_limit("email-change", 10, 600))])
+def change_email(body: EmailIn, request: Request, response: Response, user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    """Changes the address a person signs in with. Needs the password, and signs out every other device."""
+    if user.get("passwordSet") is False or not check_password(body.currentPassword, user["passwordHash"]):
+        raise HTTPException(400, "Your current password is not correct.")
+    new = str(body.newEmail).strip().lower()
+    if new == user["email"]:
+        raise HTTPException(422, "This is already your email address.")
+    try:
+        db.users.update_one({"_id": user["_id"]}, {"$set": {"email": new, "emailVerifiedAt": None, "updatedAt": now()}})
+    except DuplicateKeyError:
+        raise HTTPException(409, "This email is used by another account.")
+    # a reset code sent to the old address must not work any more
+    db.auth_tokens.update_many({"userId": user["_id"], "usedAt": None, "revokedAt": None}, {"$set": {"revokedAt": now()}})
+    A.revoke_all(db, user["_id"])
+    audit(db, user, "auth.email_change", "auth", "user", user["_id"], {"from": user["email"], "to": new}, client_info(request))
+    fresh = db.users.find_one({"_id": user["_id"]})
+    return A.issue_session(db, response, fresh, client_info(request)["userAgent"])
+
+
 @router.post("/password/change", dependencies=[Depends(rate_limit("pw-change", 10, 600))])
 def change_password(body: ChangeIn, request: Request, response: Response, user: dict = Depends(current_user), db: Database = Depends(get_db)):
     if user.get("passwordSet") is not False and not check_password(body.currentPassword, user["passwordHash"]):

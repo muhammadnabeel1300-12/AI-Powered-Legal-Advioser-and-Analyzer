@@ -33,6 +33,7 @@ Base URL: `http://127.0.0.1:8000/api` (through the front end: `/api`). Live, cli
 | POST | /auth/password/forgot | public | `identifier`; same answer whether or not the account exists |
 | POST | /auth/password/verify-code | public | `identifier, code` (does not use up the code) |
 | POST | /auth/password/reset | public | `identifier, code, newPassword`; signs out every device |
+| POST | /auth/email/change | any | `currentPassword, newEmail`; signs out other devices, cancels open reset codes, returns a fresh session. 409 when the address is taken |
 | POST | /auth/password/change | any | `currentPassword` (not asked while `hasPassword` is false), `newPassword`; returns a fresh session |
 
 Password rule: 8–128 characters with upper and lower case, a number and a symbol. In development (`DEV_EXPOSE_CODES=true`) code responses include `devCode`.

@@ -37,6 +37,35 @@ export function PasswordForm() {
   )
 }
 
+// Changes the email a person signs in with. Other devices are signed out; this one gets a fresh session.
+export function EmailForm() {
+  const { user, reload } = useSession(); const toast = useToast()
+  const [f, setF] = useState({ email: '', pw: '' }); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false)
+  const up = k => e => { setF({ ...f, [k]: e.target.value }); setErr({ ...err, [k]: undefined }) }
+  const submit = async ev => {
+    ev.preventDefault()
+    const e = {}
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = 'Enter an email in the format name@example.com.'
+    if (!f.pw) e.pw = 'Enter your current password.'
+    setErr(e); if (Object.keys(e).length) return
+    setBusy(true)
+    try {
+      setAccessToken((await api.post('/auth/email/change', { currentPassword: f.pw, newEmail: f.email.trim() })).accessToken)
+      await reload(); setF({ email: '', pw: '' }); toast('Email changed. Use the new address the next time you log in.')
+    } catch (ex) { setErr(ex.fields?.newEmail ? { email: ex.fields.newEmail } : { [ex.status === 400 ? 'pw' : 'email']: ex.message }) } finally { setBusy(false) }
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>You sign in with <b>{user.email}</b>. Use an address you can open: password reset codes go there.</p>
+      <div className="prof-form">
+        <Field label="New email" error={err.email} required><input className="input" type="email" autoComplete="email" value={f.email} onChange={up('email')} /></Field>
+        <Field label="Password to confirm" error={err.pw} required><input className="input" type="password" autoComplete="current-password" value={f.pw} onChange={up('pw')} /></Field>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Change email'}</Btn></div>
+    </form>
+  )
+}
+
 const PREFS = {
   user: [['lawyer_responses', 'Lawyer replies', 'When a lawyer accepts, declines or writes to you'], ['case_updates', 'Case updates', 'When the status of your case changes'], ['documents', 'Documents', 'When a document is shared with you']],
   lawyer: [['requests', 'New consultation requests', 'When a citizen asks for a consultation or a meeting'], ['case_updates', 'Case updates', 'When a client changes a case'], ['documents', 'Client messages and documents', 'When a client writes or shares a file'], ['verification', 'Verification', 'Decisions about your licence']],
