@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,19 +55,25 @@ def main():
             except OSError:
                 time.sleep(.5)
         qa = {**os.environ, "QA_ADMIN_SITE": "http://localhost:5292" if len(started) == 3 else "http://localhost:5291", "QA_OUT": str(OUT), "PYTHONIOENCODING": "utf-8"}
-        tests = {s: subprocess.Popen([sys.executable, str(Path(__file__).with_name(f"{s}.py"))], env=qa) for s in SUITES}
         shots = OUT / "flows"
         shots.mkdir(exist_ok=True)
         flow = lambda f, *a: subprocess.Popen([sys.executable, str(ROOT / "qa" / f), "http://localhost:5291", str(shots), *a], env=qa, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")      # noqa: E731
-        extra = {"flows": flow("qa_flows.py").communicate(timeout=120)[0]}                  # makes the accounts that the page check uses
-        pages = {f"pages_{w}": flow("qa_pages.py", w) for w in ("user", "lawyer", "admin")}
-        extra.update({k: p.communicate(timeout=120)[0] for k, p in pages.items()})
-        end = time.time() + 60
-        for p in tests.values():
+        extra = {}
+
+        def one(s):
             try:
-                p.wait(max(1, end - time.time()))
+                subprocess.run([sys.executable, str(Path(__file__).with_name(f"{s}.py"))], env=qa, timeout=100)
             except subprocess.TimeoutExpired:
-                p.kill()
+                pass                                 # reported below as not finished
+
+        def older():
+            extra["flows"] = flow("qa_flows.py").communicate(timeout=120)[0]                  # makes the accounts that the page check uses
+            for w in ("user", "lawyer", "admin"):
+                extra[f"pages_{w}"] = flow("qa_pages.py", w).communicate(timeout=120)[0]
+
+        with ThreadPoolExecutor(2) as pool:          # two browsers at a time: more of them slow an ordinary computer down so much that checks fail
+            jobs = [pool.submit(older), *[pool.submit(one, s) for s in SUITES]]
+        [j.result() for j in jobs]
     finally:
         for p in started:
             p.terminate()
