@@ -1,0 +1,1141 @@
+{
+ "info": {
+  "name": "Insaaf API",
+  "description": "Tests of the server. Only for a local test server: npm run test:api. The administrator's email and password are given at the start, never stored here.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "Accounts",
+   "item": [
+    {
+     "name": "Health",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/health",
+      "auth": {
+       "type": "noauth"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));",
+         "const d = pm.response.json();",
+         "pm.test('database is connected', () => pm.expect(JSON.stringify(d)).to.match(/ok|connected|true/i));",
+         "pm.test('safety headers', () => { pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.equal('nosniff'); pm.expect(pm.response.headers.get('X-Request-Id')).to.have.lengthOf(16) });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Register a citizen",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/register/citizen",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"fullName\": \"QA Collection\", \"email\": \"{{citizenEmail}}\", \"password\": \"{{citizenPassword}}\", \"acceptTerms\": true}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 201', () => pm.expect(pm.response.code).to.equal(201));"
+        ]
+       }
+      },
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.collectionVariables.set('citizenEmail', `qa.api.${Date.now()}@example.com`);",
+         "pm.collectionVariables.set('citizenPassword', `Qa@${Math.random().toString(36).slice(2)}A7`);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The same email again is refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/register/citizen",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"fullName\": \"QA Collection\", \"email\": \"{{citizenEmail}}\", \"password\": \"{{citizenPassword}}\", \"acceptTerms\": true}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 409', () => pm.expect(pm.response.code).to.equal(409));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A weak password is refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/register/citizen",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"fullName\": \"QA Collection\", \"email\": \"qa.weak@example.com\", \"password\": \"123\", \"acceptTerms\": true}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 422', () => pm.expect(pm.response.code).to.equal(422));",
+         "pm.test('the password is not repeated in the answer', () => pm.expect(pm.response.text()).to.not.include('\"123\"'));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A public form cannot make an administrator",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/register/admin",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"email\": \"qa.x@example.com\", \"password\": \"Qa@test2026\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 404', () => pm.expect(pm.response.code).to.equal(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Wrong password",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identifier\": \"{{citizenEmail}}\", \"password\": \"Wrong@12345\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 401', () => pm.expect(pm.response.code).to.equal(401));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A database operator as email is refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identifier\": {\"$ne\": null}, \"password\": \"x\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 422', () => pm.expect(pm.response.code).to.equal(422));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identifier\": \"{{citizenEmail}}\", \"password\": \"{{citizenPassword}}\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));",
+         "const d = pm.response.json();",
+         "pm.collectionVariables.set('citizenToken', d.accessToken);",
+         "pm.test('no password in the answer', () => pm.expect(pm.response.text()).to.not.match(/passwordHash|\\$2b\\$/));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A citizen cannot use the administrator login",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/admin/login",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identifier\": \"{{citizenEmail}}\", \"password\": \"{{citizenPassword}}\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 403', () => pm.expect(pm.response.code).to.equal(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "My account",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/auth/me",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Laws and assistant",
+   "item": [
+    {
+     "name": "Laws need a login",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/laws",
+      "auth": {
+       "type": "noauth"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 401', () => pm.expect(pm.response.code).to.equal(401));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Verified laws",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/laws?limit=5",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));",
+         "const d = pm.response.json();",
+         "pm.test('a page of laws', () => pm.expect(d.items).to.be.an('array'));",
+         "pm.test('only verified laws', () => d.items.forEach(x => pm.expect(x.status).to.equal('verified')));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Search inside the laws",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/laws/search?q=notice to tenant&place=punjab",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Unknown filter is refused",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/laws/search?q=rent&area=tax",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 422', () => pm.expect(pm.response.code).to.equal(422));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Ask the assistant",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/ai/ask",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"question\": \"My landlord wants me to leave the shop\", \"place\": \"punjab\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));",
+         "const d = pm.response.json();",
+         "pm.test('an answer with a known status', () => pm.expect(['found','empty','no_match']).to.include(d.status));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Other subjects get no law",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/ai/ask",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"question\": \"who won the cricket match\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));",
+         "const d = pm.response.json();",
+         "pm.test('no sections', () => pm.expect(d.sections).to.eql([]));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Citizen",
+   "item": [
+    {
+     "name": "Documents",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/documents",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A document of somebody else",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/documents/64b7f0f0f0f0f0f0f0f0f0f0",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 404', () => pm.expect(pm.response.code).to.equal(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A wrong id",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/documents/abc",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 404', () => pm.expect(pm.response.code).to.equal(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Make a complaint",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/complaints",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"kind\": \"technical\", \"subject\": \"Collection test\", \"body\": \"This complaint is made by the API collection.\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 201', () => pm.expect(pm.response.code).to.equal(201));",
+         "const d = pm.response.json();",
+         "pm.collectionVariables.set('complaintId', d.id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "A complaint without text is refused",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/complaints",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"kind\": \"technical\", \"subject\": \"x\", \"body\": \"\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 422', () => pm.expect(pm.response.code).to.equal(422));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Find lawyers",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/lawyers?limit=5",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "My data as a file",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/users/me/export",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Administrator",
+   "item": [
+    {
+     "name": "Users: a citizen is refused",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/admin/users",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 403', () => pm.expect(pm.response.code).to.equal(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "System: a citizen is refused",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/admin/system",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 403', () => pm.expect(pm.response.code).to.equal(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Complaints: a citizen is refused",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/admin/complaints",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 403', () => pm.expect(pm.response.code).to.equal(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/admin/login",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identifier\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));",
+         "const d = pm.response.json();",
+         "pm.collectionVariables.set('adminToken', d.accessToken);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Users",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/admin/users?limit=5",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{adminToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));",
+         "pm.test('no password hash', () => pm.expect(pm.response.text()).to.not.include('passwordHash'));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Law register",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/admin/kb/sources?limit=5",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{adminToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "System",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/admin/system",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{adminToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Answer the complaint",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/complaints/{{complaintId}}",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{adminToken}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"status\": \"resolved\", \"reply\": \"Thank you, this was a test.\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Audit log",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/admin/audit-logs?limit=5",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{adminToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "End",
+   "item": [
+    {
+     "name": "Delete my account",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/users/me/delete",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"password\": \"{{citizenPassword}}\"}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 200', () => pm.expect(pm.response.code).to.equal(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "The old login no longer works",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/auth/me",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{citizenToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('status is 401', () => pm.expect(pm.response.code).to.equal(401));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "variable": [
+  {
+   "key": "baseUrl",
+   "value": "http://127.0.0.1:8001"
+  },
+  {
+   "key": "adminEmail",
+   "value": "admin@example.com"
+  },
+  {
+   "key": "adminPassword",
+   "value": ""
+  },
+  {
+   "key": "citizenEmail",
+   "value": ""
+  },
+  {
+   "key": "citizenPassword",
+   "value": ""
+  },
+  {
+   "key": "citizenToken",
+   "value": ""
+  },
+  {
+   "key": "adminToken",
+   "value": ""
+  },
+  {
+   "key": "complaintId",
+   "value": ""
+  }
+ ]
+}

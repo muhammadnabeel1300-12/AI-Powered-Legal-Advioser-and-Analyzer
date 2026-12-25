@@ -18,6 +18,7 @@ MODEL = "all-MiniLM-L6-v2/2"      # a new number here makes every old vector inv
 FILES = Path(__file__).parents[1] / "model"
 COLLECTION = "law_sections"
 SIZE, MAX_TOKENS = 384, 256
+MOST_NEW = 60      # pieces embedded while a visitor waits
 
 
 @lru_cache(1)
@@ -122,10 +123,17 @@ class Meaning:
     def __init__(self, rows: list[dict]):
         import numpy as np
         from qdrant_client import QdrantClient, models
-        self.models, self.lock = models, threading.Lock()
+        self.models, self.lock, self.rows = models, threading.Lock(), rows
         items = [(i, p, key(p)) for i, r in enumerate(rows) for p in pieces(r["heading"], r["text"])]
-        self.owner, self.piece = [i for i, _, _ in items], [p for _, p, _ in items]
         ready = _ready()
+        late: dict = {}
+        for n, (i, _, k) in enumerate(items):
+            if k not in ready:
+                late.setdefault(i, []).append(n)
+        if sum(map(len, late.values())) > MOST_NEW:      # a newly added long law: found by words until scripts.embed_laws has run
+            log.warning("%s sections have no vectors yet", len(late))
+            items = [x for x in items if x[0] not in late]
+        self.owner, self.piece = [i for i, _, _ in items], [p for _, p, _ in items]
         new = [p for _, p, k in items if k not in ready]
         made = iter(embed(new)) if new else iter(())
         vectors = np.array([ready[k] if k in ready else next(made) for _, _, k in items], dtype=np.float32)
@@ -158,8 +166,15 @@ class Meaning:
         if area:
             must.append(m.FieldCondition(key="legalArea", match=m.MatchValue(value=area)))
         vector = embed([text])[0].tolist()
-        with self.lock:
-            points = self.db.query_points(self.name, query=vector, query_filter=m.Filter(must=must) if must else None, limit=k * 5, with_payload=False).points
+        points = None
+        if must and not settings.qdrant_url:      # inside this server the filter is slow (80 of 100 ms), so the 400 nearest are filtered here
+            with self.lock:
+                near = self.db.query_points(self.name, query=vector, limit=400, with_payload=False).points
+            fits = [p for p in near if (not scopes or self.rows[self.owner[p.id]]["appliesIn"] in scopes) and (not area or self.rows[self.owner[p.id]]["legalArea"] == area)][:k * 5]
+            points = fits if len(fits) == k * 5 or len(near) < 400 else None      # the same result as with the filter, or ask again with it
+        if points is None:
+            with self.lock:
+                points = self.db.query_points(self.name, query=vector, query_filter=m.Filter(must=must) if must else None, limit=k * 5, with_payload=False).points
         best: dict = {}
         for p in points:
             best.setdefault(self.owner[p.id], (p.score, self.piece[p.id]))

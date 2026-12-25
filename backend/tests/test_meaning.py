@@ -26,6 +26,8 @@ def rows():
     out = []
     for f in sorted((Path(__file__).parents[1] / "data" / "laws").glob("*.json")):
         d = json.loads(f.read_text(encoding="utf-8"))
+        if d["legalArea"] == "general":      # these have their own index
+            continue
         scope = "punjab_version" if f.stem in FEDERAL_IN_PUNJAB else SCOPE[d["appliesIn"]]
         out += [{"sourceId": f.stem, "act": d["title"], "legalArea": d["legalArea"], "officialUrl": d["officialUrl"], "appliesIn": scope, "sectionNo": s["no"], "heading": s["heading"], "text": s["text"]}
                 for s in d["sections"]]
@@ -74,3 +76,14 @@ def test_words_still_work_when_qdrant_fails(full, monkeypatch):
     monkeypatch.setattr(full.meaning, "search", lambda *a, **k: 1 / 0)
     r = L.search(None, "landlord refuses to accept my rent", "punjab")
     assert r["status"] == "found" and any(s["status"] == "failed" for s in r["steps"]) and settings.qdrant_url == ""
+
+
+def test_the_quick_filter_gives_the_same_result(full):
+    m = full.meaning.models
+    for q, scopes, area in (("landlord wants me out", ["punjab", "pakistan", "punjab_version"], "property"), ("custody of my son", ["sindh", "pakistan"], "family"), ("notice", None, "family"), ("rent", ["balochistan"], None)):
+        must = ([m.FieldCondition(key="appliesIn", match=m.MatchAny(any=scopes))] if scopes else []) + ([m.FieldCondition(key="legalArea", match=m.MatchValue(value=area))] if area else [])
+        want = full.meaning.db.query_points(full.meaning.name, query=M.embed([q])[0].tolist(), query_filter=m.Filter(must=must), limit=50).points
+        rows: dict = {}
+        for p in want:
+            rows.setdefault(full.meaning.owner[p.id], p.score)
+        assert [(i, round(s, 5)) for i, s, _ in full.meaning.search(q, scopes, area)] == [(i, round(s, 5)) for i, s in list(rows.items())[:10]]

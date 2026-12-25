@@ -11,15 +11,15 @@ MAX_CHARS, MAX_PAGES = 200_000, 60
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
-def pages(data: bytes, mime: str) -> list[dict]:
+def pages(data: bytes, mime: str, chars: int = MAX_CHARS, most: int = MAX_PAGES) -> list[dict]:
     """[{page: number or None, text}]. page is None when the file does not say where its pages begin. Empty list: no readable text."""
     try:
-        got = {F.PDF: _pdf, F.DOCX: _docx, F.DOC: _doc, F.TXT: _txt}.get(mime, lambda _: [])(data)
+        got = {F.PDF: lambda d: _pdf(d, most), F.DOCX: _docx, F.DOC: _doc, F.TXT: _txt}.get(mime, lambda _: [])(data)
     except Exception:      # a damaged or locked file is treated like a file without text
         got = []
     out, total = [], 0
     for no, text in got:
-        text = re.sub(r"[ \t\u00a0]+", " ", text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")).strip()[: MAX_CHARS - total]
+        text = re.sub(r"[ \t\u00a0]+", " ", text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")).strip()[: chars - total]
         total += len(text)
         if text:
             out.append({"page": no, "text": text})
@@ -37,9 +37,9 @@ def from_scan(text: str) -> list[dict]:
     return got if readable(got) else []
 
 
-def _pdf(data):
+def _pdf(data, most):
     from pypdf import PdfReader
-    return [(i, p.extract_text() or "") for i, p in enumerate(PdfReader(io.BytesIO(data)).pages[:MAX_PAGES], 1)]
+    return [(i, p.extract_text() or "") for i, p in enumerate(PdfReader(io.BytesIO(data)).pages[:most], 1)]
 
 
 def _txt(data):

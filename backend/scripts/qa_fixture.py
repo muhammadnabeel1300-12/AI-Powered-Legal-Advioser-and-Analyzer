@@ -15,6 +15,7 @@ from app.schema import ensure_schema, seed_rbac
 from app.security import hash_password
 from app.services.storage import remove
 from app.utils import now
+from scripts.guard import local_only
 
 QA_EMAIL = re.compile(r"^qa\.[^@]+@example\.com$")
 QA_NAME = re.compile(r"^Adv\. QA ")          # QA lawyers are named "Adv. QA ..."
@@ -23,6 +24,7 @@ QA_NAME = re.compile(r"^Adv\. QA ")          # QA lawyers are named "Adv. QA ...
 def super_admin(email: str, password: str):
     if not QA_EMAIL.match(email):
         sys.exit("QA super admins must use an e-mail like qa.super.<run>@example.com")
+    local_only("make a QA administrator")
     db = get_db()
     ensure_schema(db)
     seed_rbac(db, now())

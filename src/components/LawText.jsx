@@ -14,7 +14,7 @@ export function LawText({ path }) {
   return <>
     <div className="input-ic" style={{ marginBottom: 10 }}><Search size={16} /><input className="input" placeholder="Search in this law, or type a section number" value={q} onChange={e => setQ(e.target.value)} aria-label="Search in this law" /></div>
     <p className="muted" style={{ fontSize: 12.5, marginBottom: 8 }} aria-live="polite">{list.length} of {d.sections.length} sections</p>
-    <div className="law-list" tabIndex={0} role="region" aria-label="Sections">{list.map(s => <details key={s.sectionNo} className="faq" open={list.length <= 2 || undefined}><summary>{s.sectionNo}. {s.heading}</summary>
+    <div className="law-list" tabIndex={0} role="region" aria-label="Sections">{list.map(s => <details key={s.sectionNo} className="faq" open={list.length <= 2 || undefined}><summary>{s.sectionNo}. {s.heading}{s.page ? <span className="muted" style={{ fontWeight: 400, fontSize: 12 }}> · page {s.page}</span> : null}</summary>
       <div className="law-text">{lawLines(s.text).map((l, i) => <p key={i} style={{ marginLeft: l.in * 18 }}>{l.t}</p>)}</div></details>)}</div>
   </>
 }

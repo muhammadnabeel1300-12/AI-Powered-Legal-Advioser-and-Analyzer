@@ -13,6 +13,7 @@ from app.db import get_db
 from app.schema import ensure_schema, seed_rbac
 from app.security import hash_password
 from app.utils import next_seq, now
+from scripts.guard import local_only
 
 # demo passwords are public in the README; they exist only in a development database
 CITIZEN_PW, LAWYER_PW, ADMIN_PW = "Citizen@123", "Lawyer@123", "Admin@123"
@@ -50,6 +51,7 @@ def user(db, email, name, role, pw, phone=None, city=None, status="active"):
 def main():
     if settings.app_env != "development":
         sys.exit(f"Refusing to seed: APP_ENV is '{settings.app_env}', demo data is for development only.")
+    local_only("add demo data")
     db = get_db()
     ensure_schema(db)
     seed_rbac(db, now())

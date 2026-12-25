@@ -13,6 +13,7 @@ ROLES = ["citizen", "lawyer", "admin"]
 ADMIN_ROLES = ["super_admin", "admin"]
 USER_STATUS = ["pending_verification", "active", "suspended", "deactivated"]
 LEGAL_AREAS = ["property", "family"]
+DAY = r"^\d{4}-\d{2}-\d{2}$"
 BAR_COUNCILS = ["Pakistan Bar Council", "Islamabad Bar Council", "Punjab Bar Council", "Sindh Bar Council",
                 "KP Bar Council", "Balochistan Bar Council"]
 LAWYER_STATUS = ["pending", "documents_requested", "approved", "rejected", "suspended"]
@@ -37,7 +38,9 @@ NOTIF_CATS = ["case_updates", "lawyer_responses", "documents", "requests", "veri
 AUDIT_CATS = ["auth", "user", "lawyer", "admin", "case", "document", "conversation", "appointment", "payment", "ai", "system"]
 TOKEN_PURPOSE = ["refresh", "verify_account", "reset_password", "registration_upload"]
 VERIF_DOC_KINDS = ["bar_licence", "cnic_front", "cnic_back", "degree", "photo", "other"]
-KB_TYPES = ["Act", "Ordinance", "Rules", "Judgment"]
+KB_TYPES = ["Act", "Ordinance", "Rules", "Judgment", "Constitution", "Code", "Order"]
+SOURCE_AREAS = LEGAL_AREAS + ["general"]      # general: laws such as the Constitution or the Penal Code, searched only when a question is about them
+KB_PLACES = ["punjab", "islamabad", "sindh", "kp", "balochistan", "pakistan", "punjab_version"]      # punjab_version: a federal Act as adapted for Punjab
 KB_STATUS = ["awaiting_review", "verified", "retired"]
 DECISIONS = ["approved", "rejected", "documents_requested", "suspended", "reinstated"]
 
@@ -369,14 +372,23 @@ V["case_notes"] = obj(["caseId", "lawyerId", "body", "createdAt"], {
 
 # legal knowledge base: the official sources, and their sections (filled by the ingestion pipeline, planned)
 V["legal_sources"] = obj(["title", "type", "year", "legalArea", "officialUrl", "status", "sectionCount", "createdAt", "updatedAt"], {
-    "title": s(5, 200), "type": e(KB_TYPES), "year": t(INT, minimum=1800, maximum=2100), "legalArea": e(LEGAL_AREAS),
+    "title": s(5, 200), "type": e(KB_TYPES), "year": t(INT, minimum=1800, maximum=2100), "legalArea": e(SOURCE_AREAS),
     "officialUrl": s(10, 500, pattern=r"^https://"), "status": e(KB_STATUS), "sectionCount": t(INT, minimum=0),
-    "appliesIn": e(["punjab", "islamabad", "sindh", "kp", "balochistan", "pakistan", "punjab_version"], nullable=True),      # punjab_version: a federal Act as adapted for Punjab
+    "appliesIn": e(KB_PLACES, nullable=True),
+    "version": opt(INT, minimum=1), "textDate": opt(STR, pattern=DAY),      # which text we hold, and the date printed on the official file
+    "note": opt(STR, maxLength=600),                                       # what is left out, or that the official site marks the text "Under Review"
+    "amendments": arr(obj(["law", "year"], {"law": s(3, 250), "year": t(INT, minimum=1800, maximum=2100)}, extra=False), 300),
     "addedBy": opt(OID), "verifiedBy": opt(OID), "verifiedAt": opt(DATE), **TS,
 })
 V["legal_sections"] = obj(["sourceId", "sectionNo", "text", "createdAt", "updatedAt"], {
     "sourceId": t(OID), "sectionNo": s(1, 40), "heading": opt(STR, maxLength=300), "text": s(1, 20000),
-    "chunkIndex": opt(INT, minimum=0), "vectorId": opt(STR, maxLength=80), **TS,
+    "chunkIndex": opt(INT, minimum=0), "vectorId": opt(STR, maxLength=80), "page": opt(INT, minimum=1), **TS,
+})
+# the text a law had before it was replaced; written once, never changed
+V["legal_source_versions"] = obj(["sourceId", "version", "sections", "replacedAt"], {
+    "sourceId": t(OID), "version": t(INT, minimum=1), "textDate": opt(STR), "wasVerified": opt("bool"), "reason": opt(STR, maxLength=300),
+    "sections": arr(obj(["no", "text"], {"no": s(1, 40), "heading": opt(STR), "text": s(1, 20000), "page": opt(INT)})),
+    "replacedBy": opt(OID), "replacedAt": t(DATE),
 })
 
 V["rate_limits"] = obj(["_id", "n", "expiresAt"], {"_id": s(64, 64), "n": t(["int", "long"], minimum=1), "expiresAt": t(DATE)})      # _id: keyed hash, never the address
@@ -482,6 +494,7 @@ IX: dict[str, list[IndexModel]] = {
         IndexModel([("sourceId", ASC), ("sectionNo", ASC), ("chunkIndex", ASC)], unique=True, name="uniq_section_chunk"),
         IndexModel([("heading", "text"), ("text", "text")], name="text_search"),
     ],
+    "legal_source_versions": [IndexModel([("sourceId", ASC), ("version", DESC)], unique=True, name="uniq_source_version")],
     "rate_limits": [IndexModel([("expiresAt", ASC)], expireAfterSeconds=0, name="ttl_expire")],
     "counters": [],
     "platform_settings": [],

@@ -8,6 +8,8 @@ import { PasswordForm, TwoFactor, EmailForm, NotificationPrefs, lastSignIn } fro
 import { api, ago } from '../../lib/api'
 import { saveCsv } from '../../lib/files'
 import { nameError } from '../../lib/validate'
+import { UploadText, LawHistory, UploadIcon } from './KbText'
+import { AREA_NAME } from '../../lib/law'
 import { LawText } from '../../components/LawText'
 import { useAdmin, auditRow, NO_PERM, LimitedNote } from '../../components/admins'
 
@@ -42,14 +44,15 @@ export function AIMonitoring() {
 }
 
 const KB_LABEL = { awaiting_review: 'Awaiting Review', verified: 'Verified', retired: 'Retired' }
-const KB_NEW = { title: '', type: 'Act', year: '', legalArea: 'property', officialUrl: '' }
+const KB_NEW = { title: '', type: 'Act', year: '', legalArea: 'property', appliesIn: 'pakistan', officialUrl: '' }
+const KB_PLACES = [['pakistan', 'All of Pakistan'], ['punjab', 'Punjab'], ['islamabad', 'Islamabad'], ['sindh', 'Sindh'], ['kp', 'Khyber Pakhtunkhwa'], ['balochistan', 'Balochistan']]
 export function KnowledgeBase() {
   const [rows, setRows] = useState(null)
   const [add, setAdd] = useState(null); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false)
-  const [retire, setRetire] = useState(null); const [read, setRead] = useState(null)
+  const [retire, setRetire] = useState(null); const [read, setRead] = useState(null); const [text, setText] = useState(null)
   const [area, setArea] = useState('All')
   const toast = useToast(); const { can } = useAdmin()
-  const load = () => api.all('/admin/kb/sources').then(r => setRows(r.items.map(s => ({ ...s, area: s.legalArea === 'family' ? 'Family' : 'Property', label: KB_LABEL[s.status] })))).catch(e => { setRows(x => x || []); toast(e.message, 'error') })
+  const load = () => api.all('/admin/kb/sources').then(r => setRows(r.items.map(s => ({ ...s, area: AREA_NAME[s.legalArea], label: KB_LABEL[s.status] })))).catch(e => { setRows(x => x || []); toast(e.message, 'error') })
   useEffect(() => { load() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   const t = useTable((rows || []).filter(r => area === 'All' || r.area === area), { searchKeys: ['title', 'type'], pageSize: 7 })
   const setStatus = async (s, status, msg) => { try { await api.post(`/admin/kb/sources/${s.id}/status`, { status }); toast(msg); load() } catch (e) { toast(e.message, 'error') } }
@@ -70,14 +73,15 @@ export function KnowledgeBase() {
       <PageHeader eyebrow="Intelligence" title="Legal Knowledge Base" desc="The register of legal sources. Citizens see the verified ones in View Laws.">
         <Btn variant="gold" icon={Plus} onClick={() => { setErr({}); setAdd(KB_NEW) }} {...(can('kb', 'add') ? {} : { disabled: true, title: NO_PERM })}>Add source</Btn>
       </PageHeader>
-      <div className="callout gold" style={{ marginBottom: 18 }}><Lock size={17} color="var(--gold)" /><span>Scope: <b>property</b> and <b>family</b> law under Pakistani law. The AI Assistant quotes <b>verified</b> laws only. Read the text and compare it with the official file before you mark a law verified.</span></div>
+      <div className="callout gold" style={{ marginBottom: 18 }}><Lock size={17} color="var(--gold)" /><span><b>Property</b> and <b>family</b> laws answer everyday questions. <b>General</b> laws, such as the Constitution or the Penal Code, are used only when a question is about them. The AI Assistant quotes <b>verified</b> laws only. Read the text and compare it with the official file before you mark a law verified.</span></div>
       <LimitedNote mod="kb" />
       <div className="tbl-wrap">
-        <div className="tbl-bar"><SearchBox value={t.q} onChange={t.setQ} placeholder="Search sources" /><Seg options={['All', 'Family', 'Property']} value={area} onChange={setArea} /></div>
+        <div className="tbl-bar"><SearchBox value={t.q} onChange={t.setQ} placeholder="Search sources" /><Seg options={['All', 'Family', 'Property', 'General']} value={area} onChange={setArea} /></div>
         {!rows ? <PageSkeleton /> : <div className="tbl-scroll"><table>
           <thead><tr><Th t={t} k="title">Source</Th><Th>Type</Th><Th t={t} k="year">Year</Th><Th>Area</Th><Th t={t} k="sectionCount">Indexed sections</Th><Th t={t} k="label">Status</Th><Th>Actions</Th></tr></thead>
-          <tbody>{t.view.length === 0 && <tr><td colSpan={7}><Empty kind="doc" title="No legal sources yet" text={rows.length ? 'No sources match this filter.' : 'Add the first Act with its official link.'} /></td></tr>}{t.view.map(s => <tr key={s.id}><td style={{ fontWeight: 700 }}>{s.title}</td><td>{s.type}</td><td className="num">{s.year}</td><td><Badge tone={s.area === 'Family' ? 'gold' : 'info'}>{s.area}</Badge></td><td className="num">{s.sectionCount || '—'}</td><td><Status s={s.label} /></td>
+          <tbody>{t.view.length === 0 && <tr><td colSpan={7}><Empty kind="doc" title="No legal sources yet" text={rows.length ? 'No sources match this filter.' : 'Add the first Act with its official link.'} /></td></tr>}{t.view.map(s => <tr key={s.id}><td style={{ fontWeight: 700 }}>{s.title}</td><td>{s.type}</td><td className="num">{s.year}</td><td><Badge tone={s.area === 'Family' ? 'gold' : s.area === 'General' ? 'muted' : 'info'}>{s.area}</Badge></td><td className="num">{s.sectionCount || '—'}</td><td><Status s={s.label} /></td>
             <td><div className="row-actions">{s.sectionCount > 0 && <RowAction icon={BookOpen} label="Read the text" onClick={() => setRead(s)} />}<a className="ra" href={s.officialUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open the official text of ${s.title}`} title="Open official text"><ExternalLink size={16} /></a>
+              <RowAction icon={UploadIcon} label={s.sectionCount > 0 ? 'Replace the text' : 'Add the text'} onClick={() => setText(s)} disabled={!can('kb', 'add')} reason={NO_PERM} />
               {s.status !== 'verified' && <RowAction icon={Check} label="Mark verified" tone="ok" onClick={() => setStatus(s, 'verified', `${s.title} is verified and visible to citizens`)} disabled={!can('kb', 'verify')} reason={NO_PERM} />}
               {s.status !== 'retired' && <RowAction icon={Archive} label="Retire" tone="danger" onClick={() => setRetire(s)} disabled={!can('kb', 'retire')} reason={NO_PERM} />}</div></td></tr>)}</tbody></table></div>}
         <Pager t={t} />
@@ -86,17 +90,19 @@ export function KnowledgeBase() {
         {add && <form onSubmit={save} noValidate>
           <h3>Add legal source</h3><p className="muted sub" style={{ marginBottom: 16 }}>Use the title and link from the official publication. Another check is needed before citizens see it.</p>
           <Field label="Title" error={err.title} required><input className="input" value={add.title} onChange={up('title')} maxLength={200} placeholder="e.g. Muslim Family Laws Ordinance" /></Field>
-          <div className="row"><Field label="Type" error={err.type}><select className="select" value={add.type} onChange={up('type')}>{['Act', 'Ordinance', 'Rules', 'Judgment'].map(x => <option key={x}>{x}</option>)}</select></Field><Field label="Year" error={err.year} required><input className="input" inputMode="numeric" value={add.year} onChange={up('year')} /></Field><Field label="Legal area"><select className="select" value={add.legalArea} onChange={up('legalArea')}><option value="property">Property</option><option value="family">Family</option></select></Field></div>
+          <div className="row"><Field label="Type" error={err.type}><select className="select" value={add.type} onChange={up('type')}>{['Act', 'Ordinance', 'Order', 'Code', 'Constitution', 'Rules', 'Judgment'].map(x => <option key={x}>{x}</option>)}</select></Field><Field label="Year" error={err.year} required><input className="input" inputMode="numeric" value={add.year} onChange={up('year')} /></Field><Field label="Legal area"><select className="select" value={add.legalArea} onChange={up('legalArea')}><option value="property">Property</option><option value="family">Family</option><option value="general">General</option></select></Field><Field label="Applies in"><select className="select" value={add.appliesIn} onChange={up('appliesIn')}>{KB_PLACES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field></div>
           <Field label="Official link" error={err.officialUrl} required><input className="input" type="url" value={add.officialUrl} onChange={up('officialUrl')} placeholder="https://" /></Field>
           <div className="m-actions"><Btn type="button" onClick={() => setAdd(null)}>Cancel</Btn><Btn variant="primary" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Add source'}</Btn></div>
         </form>}
       </Modal>
       <Modal open={!!read} onClose={() => setRead(null)} wide label={read ? `Text of ${read.title}` : undefined}>
         {read && <><h3>{read.title}</h3><p className="muted sub" style={{ marginBottom: 12 }}>{KB_LABEL[read.status]} · Compare a few sections with the official file.</p>
+          <LawHistory law={read} />
           <LawText path={`/admin/kb/sources/${read.id}/sections`} />
           <div className="m-actions"><a className="btn" href={read.officialUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />Official text</a>
             {read.status !== 'verified' && <Btn variant="primary" icon={Check} disabled={!can('kb', 'verify')} title={can('kb', 'verify') ? undefined : NO_PERM} onClick={() => { setStatus(read, 'verified', `${read.title} is verified and visible to citizens`); setRead(null) }}>Mark verified</Btn>}</div></>}
       </Modal>
+      <Modal open={!!text} onClose={() => setText(null)} wide label={text ? `Text of ${text.title}` : undefined}>{text && <UploadText law={text} onClose={() => setText(null)} onSaved={() => { setText(null); load() }} />}</Modal>
       <Confirm open={!!retire} onClose={() => setRetire(null)} danger title="Retire this source?" confirmLabel="Retire" body={retire && `Citizens will no longer see ${retire.title}. You can verify it again later.`} onConfirm={() => setStatus(retire, 'retired', `${retire.title} retired`)} />
     </>
   )

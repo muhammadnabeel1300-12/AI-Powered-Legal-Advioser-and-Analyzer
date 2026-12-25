@@ -13,6 +13,7 @@ from pathlib import Path
 from app.config import settings
 from app.db import get_db
 from scripts.backup import backup
+from scripts.guard import local_only
 
 KEEP = {"roles", "permissions"}   # reference data from init_db
 
@@ -22,6 +23,7 @@ def main():
         sys.exit("This deletes every record in '%s'. Run again with --yes to confirm." % settings.mongodb_db)
     if settings.app_env == "production":
         sys.exit("Refusing to clear a production database.")
+    local_only("delete every record")
     folder = backup()
     print(f"Backup written to {folder}")
     db = get_db()

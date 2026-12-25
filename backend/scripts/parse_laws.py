@@ -55,9 +55,10 @@ HEADER = re.compile(r"^(page \d+ of \d+|\d+\s*\|\s*p\s?a\s?g\s?e|.{0,12}the punj
 CHAPTER = re.compile(r"^\W*\d{0,2}\W*(CHAPTER|PART)\s*[–—-]?\s*[IVXLC]+[A-Z]?\W*$", re.I)
 
 
-def lines(pdf, left=0.0, right=1.0):
+def lines(pdf, left=0.0, right=1.0, where=None):
     """(text, is it bold at the start) for every line of the body, without footnotes and footnote numbers.
-    left/right: the part of the page width that holds the text, when headings stand in a margin column."""
+    left/right: the part of the page width that holds the text, when headings stand in a margin column.
+    where: a list that receives the page number of every line."""
     import fitz
     doc = fitz.open(pdf)
     sizes = Counter()
@@ -74,7 +75,7 @@ def lines(pdf, left=0.0, right=1.0):
         pages.append((p.rect.height, rows))
     body = sizes.most_common(1)[0][0]
     out = []
-    for height, rows in pages:
+    for number, (height, rows) in enumerate(pages, 1):
         rows.sort(key=lambda r: (r[0], r[1]))
         group, last = [], None
         for y, x, s in rows + [(10**6, 0, None)]:
@@ -90,6 +91,8 @@ def lines(pdf, left=0.0, right=1.0):
                 running = bold and last < 90 and re.search(r"\b(act|ordinance)\b.*\(?[ivxlc]+ of \d{4}", text, re.I)
                 if text and not (HEADER.match(text) or CHAPTER.match(text) or caps or running or (edge and re.fullmatch(r"\W*\d{1,4}\W*", text))):
                     out.append((text, bold))
+                    if where is not None:
+                        where.append(number)
                 group = []
             if s is not None:
                 group.append((x, s))
@@ -107,9 +110,10 @@ DASH = "\u2010-\u2015\u2e3a\u2e3b"      # every kind of long dash the official f
 key_of = lambda t: re.sub(r"[^a-z]", "", t.lower())[:16]
 
 
-def split(rows):
+def split(rows, start=None, keep_repeals=False):
     """Sections in order. The list of contents at the start of the law says which numbers and headings to expect."""
-    start = [i for i, (t, _) in enumerate(rows) if re.match(r"^\W*1\s?\.\s*\W*(short )?title", t, re.I)][-1]
+    if start is None:
+        start = [i for i, (t, _) in enumerate(rows) if re.match(r"^\W*1\s?\.\s*\W*(short )?title", t, re.I)][-1]
     toc = {}
     for i, (t, _) in enumerate(rows[:start]):
         m = START.match(t)
@@ -130,7 +134,7 @@ def split(rows):
             dotted = re.match(r"^\W*(\d+\[)?\W*\d+\s?-?[A-Z]{0,2}\s?\.", t)
             nextno = no in toc and order(no)[0] - prev[0] <= 1 and re.search(rf"\.\s?[{DASH}]", t)
             if order(no) > prev and (listed or nextno or (bold and dotted and order(no)[0] - prev[0] <= 8)):
-                cur = {"no": no, "text": m[3]}
+                cur = {"no": no, "text": m[3], "row": i}
                 secs.append(cur)
                 continue
         if cur:
@@ -154,9 +158,9 @@ def split(rows):
             head = "“" + head
         text = text.strip(" _")
         letters = re.sub(r"[^A-Za-z]", "", text)
-        if len(letters) < 20 or re.match(r"^\W*(repealed|omitted|rep\.)", text, re.I) or re.match(r"^\W*(repeal(ed)?|omitted)\W*$", head, re.I):
+        if len(letters) < 20 or re.match(r"^\W*(repealed|omitted|rep\.)", text, re.I) or (not keep_repeals and re.match(r"^\W*(repeal(ed)?|omitted)\W*$", head, re.I)):
             continue
-        out.append({"no": s["no"], "heading": head[:300], "text": text})
+        out.append({"no": s["no"], "heading": head[:300], "text": text, "row": s["row"]})
     missing = [n for n, h in toc.items() if n not in {x["no"] for x in out} and not re.search(r"omitted|repealed|^\W*$", h, re.I)]
     return out, missing
 
@@ -212,6 +216,7 @@ def main(folder):
     for key, (title, kind, year, area, place, url) in LAWS.items():
         pdf = Path(folder) / f"{key}.pdf"
         secs, missing = split_columns(pdf, *COLUMNS[key]) if key in COLUMNS else split(lines(pdf))
+        secs = [{k: v for k, v in s.items() if k != "row"} for s in secs]
         data = {"title": title, "type": kind, "year": year, "legalArea": area, "appliesIn": place, "officialUrl": url, "sections": secs}
         (dest / f"{key}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{key:5} {len(secs):4} sections, last {secs[-1]['no']}, no heading {sum(not s['heading'] for s in secs)}, longest {max(len(s['text']) for s in secs)}, in the contents but not found: {missing}")

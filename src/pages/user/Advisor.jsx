@@ -8,12 +8,12 @@ import { ACCEPT, checkFile } from '../../lib/validate'
 import { ConsultFlow, ReqBtn } from './Lawyers'
 import { useLawyers } from '../../components/directory'
 import { api } from '../../lib/api'
-import { lawLines } from '../../lib/law'
+import { lawLines, secWord } from '../../lib/law'
 import { readScan } from '../../lib/ocr'
 
 const PLACES = [['punjab', 'Punjab'], ['islamabad', 'Islamabad'], ['sindh', 'Sindh'], ['kp', 'Khyber Pakhtunkhwa'], ['balochistan', 'Balochistan'], ['other', 'Another area']]
 const placeFrom = t => /islamabad/i.test(t) ? 'islamabad' : /punjab|lahore|rawalpindi|faisalabad|multan/i.test(t) ? 'punjab' : /sindh|karachi|hyderabad|sukkur/i.test(t) ? 'sindh' : /\bkpk?\b|khyber|pakhtunkhwa|peshawar|swat/i.test(t) ? 'kp' : /baloch|quetta/i.test(t) ? 'balochistan' : /another|other|gilgit|kashmir/i.test(t) ? 'other' : null
-const AREA = { property: 'Property law', family: 'Family law' }
+const AREA = { property: 'Property law', family: 'Family law', general: 'General law' }
 const APPLIES = { punjab: 'Applies in Punjab', islamabad: 'Applies in Islamabad', sindh: 'Applies in Sindh', kp: 'Applies in Khyber Pakhtunkhwa', balochistan: 'Applies in Balochistan', pakistan: 'Federal law', punjab_version: 'Federal law, Punjab version' }
 const ROMAN = /\b(hai|hain|mera|meri|mere|mujhe|nahi|nahin|kya|kaise|raha|rahi|karna|chahiye|ghar se|shohar|biwi|kiraya|zameen)\b/i
 const EXAMPLES = ['My landlord wants me to leave the shop', 'How do I apply for khula?', 'My brothers are not giving me my share in our father’s property']
@@ -58,8 +58,8 @@ function Feedback({ toast, onVote }) {
 function SectionCard({ x, onSrc, doc }) {
   return (
     <div className="res-card">
-      <div className="res-top"><span className="sec-no">Section {x.sectionNo}</span><b>{x.heading || x.act}</b></div>
-      <div className="muted" style={{ fontSize: 12.5, margin: '2px 0 8px' }}>{x.act} · {APPLIES[x.appliesIn]}{x.strength === 'related' ? ' · Related' : ''}</div>
+      <div className="res-top"><span className="sec-no">{secWord(x.act)} {x.sectionNo}</span><b>{x.heading || x.act}</b></div>
+      <div className="muted" style={{ fontSize: 12.5, margin: '2px 0 8px' }}>{x.act} · {APPLIES[x.appliesIn]}{x.page ? ` · page ${x.page}` : ''}{x.textDate ? ` · text of ${x.textDate}` : ''}{x.strength === 'related' ? ' · Related' : ''}</div>
       <blockquote className="law-quote">{x.quote}</blockquote>
       {x.matched?.length > 0 && <p className="res-why"><b>Found by:</b> {x.matched.join(', ')} {doc ? '(words in your document)' : '(your words)'}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -102,7 +102,7 @@ function Answer({ m, onSrc, onConnect, nav, toast, onVote, problem }) {
       {m.place === 'other' && <div className="callout gold" style={{ fontSize: 12.5, marginBottom: 10 }}><AlertTriangle size={15} color="var(--gold)" /><span>I do not have the regional laws of your area. Only laws made for all of Pakistan are shown, some in the version used in Punjab.</span></div>}
       <div className="ans-block ans-law"><h5><ScrollText size={13} />Sections found ({m.secs.length})</h5>
         <div className="res-list">{m.secs.map(x => <SectionCard key={x.sourceId + x.sectionNo} x={x} onSrc={onSrc} doc={doc} />)}</div></div>
-      {m.mode !== 'chat' && !doc && <><Lawyers area={m.area} onConnect={onConnect} nav={nav} problem={problem} /><AgentSteps steps={m.steps} /></>}
+      {m.mode !== 'chat' && !doc && <>{m.area === 'general' ? <div className="callout gold" style={{ fontSize: 12.5, marginBottom: 10 }}><Scale size={15} color="var(--gold)" /><span>The lawyers on this website work in property and family law. For this subject, ask a lawyer who handles such cases.</span></div> : <Lawyers area={m.area} onConnect={onConnect} nav={nav} problem={problem} />}<AgentSteps steps={m.steps} /></>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}><Btn size="sm" icon={Copy} onClick={copy}>Copy sections</Btn><Feedback toast={toast} onVote={onVote} /></div>
       {doc && <div className="callout gold" style={{ fontSize: 12 }}><Lock size={15} color="var(--gold)" /><span>This file stays private. To get a lawyer’s opinion, share it in your private chat after the lawyer accepts.</span></div>}
     </div>
@@ -127,8 +127,9 @@ function SectionText({ x }) {
   const s = d?.sections.find(y => y.sectionNo === x.sectionNo)
   return <>
     <Badge tone="success" icon={ShieldCheck}>Verified by an administrator</Badge>
-    <h3 style={{ fontSize: 20, margin: '14px 0 4px' }}>Section {x.sectionNo}. {x.heading}</h3>
-    <div className="muted" style={{ marginBottom: 14 }}>{x.act} · {APPLIES[x.appliesIn]}</div>
+    <h3 style={{ fontSize: 20, margin: '14px 0 4px' }}>{secWord(x.act)} {x.sectionNo}. {x.heading}</h3>
+    <div className="muted" style={{ marginBottom: 14 }}>{x.act} · {APPLIES[x.appliesIn]}{x.page ? ` · page ${x.page}` : ''}</div>
+    {x.note && <div className="callout gold" style={{ fontSize: 13, marginBottom: 12 }}><AlertTriangle size={15} color="var(--gold)" /><span>{x.note}</span></div>}
     {err ? <div className="callout danger" role="alert">{err}</div> : !d ? <p className="muted" role="status">Loading the section…</p>
       : <div className="law-text">{lawLines(s?.text || x.quote).map((l, i) => <p key={i} style={{ marginLeft: l.in * 18 }}>{l.t}</p>)}</div>}
     <a className="btn primary" href={x.officialUrl} target="_blank" rel="noopener noreferrer" style={{ marginTop: 16 }}><ExternalLink size={15} />Open official text</a>
@@ -269,14 +270,14 @@ export default function Advisor() {
       const res = await api.post('/ai/ask', { question: q.slice(0, 2000), place: where || null })
       const here = res.place || where
       if (res.place) setPlace(res.place)
-      if (res.status === 'found' && !here) { say({ k: 'p', t: 'Where is the property, or where do you live? Some laws are different in each province.' }); setPhase('place'); return }
+      if (res.status === 'found' && !here && res.area !== 'general') { say({ k: 'p', t: 'Where is the property, or where do you live? Some laws are different in each province.' }); setPhase('place'); return }
       if (res.status === 'found') {
         let words
         if (res.canExplain) {   // the quoted sections are the answer even when this extra step fails
           setWork('Writing it in simple words…')
           words = await api.post('/ai/explain', { question: q.slice(0, 2000), sections: res.sections.map(x => ({ sourceId: x.sourceId, sectionNo: x.sectionNo })), language: ROMAN.test(q) ? 'ur' : 'en' }).then(x => x.sentences, () => [])
         }
-        setArea(res.area); say({ k: 'l', ...(words?.length ? { words } : {}), secs: res.sections, steps: res.steps, area: res.area, place: here, urgent: res.urgent }) }
+        setArea(res.area === 'general' ? null : res.area); say({ k: 'l', ...(words?.length ? { words } : {}), secs: res.sections, steps: res.steps, area: res.area, place: here, urgent: res.urgent }) }
       else say({ k: 'n', t: NOTHING[res.status], urgent: res.urgent })
       setPhase('idle')
     } catch (e) { fail(e) }

@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite --open",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:server": "cd backend && python -m pytest",
+    "test:browser": "python qa/browser/run.py",
+    "test:api": "python qa/api/run.py"
   },
   "dependencies": {
     "@fontsource/poppins": "^5.3.1",
@@ -22,8 +26,11 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.3.0",
-    "vite": "^8.3.8"
+    "jsdom": "^31.3.0",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.2"
   },
   "description": "Citizen, lawyer and admin portals (React front end) for AI Legal Intelligence & Assistance Platform for Pakistan"
 }

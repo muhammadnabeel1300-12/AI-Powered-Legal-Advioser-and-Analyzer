@@ -15,4 +15,6 @@ const ocrFiles = {
   configureServer: s => { s.middlewares.use('/ocr', (req, res, next) => { const f = OCR[req.url.slice(1).split('?')[0]]; if (!f) return next(); res.setHeader('Content-Type', f.endsWith('.js') ? 'text/javascript' : 'application/gzip'); res.end(readFileSync(f)) }) },
   generateBundle() { for (const [n, f] of Object.entries(OCR)) this.emitFile({ type: 'asset', fileName: 'ocr/' + n, source: readFileSync(f) }) },
 }
-export default defineConfig({ plugins: [react(), ocrFiles], server: { port: 5173, proxy }, preview: { proxy } })
+// `npm run preview` sends the same security headers as the live site, so a page they would break is seen before publishing
+const headers = Object.fromEntries((JSON.parse(readFileSync('vercel.json')).headers || []).find(h => h.source === '/(.*)')?.headers.filter(h => h.key !== 'Strict-Transport-Security').map(h => [h.key, h.value]) || [])
+export default defineConfig({ plugins: [react(), ocrFiles], server: { port: 5173, proxy }, preview: { proxy, headers }, test: { environment: 'jsdom', include: ['src/tests/**/*.test.{js,jsx}'] } })

@@ -9,3 +9,8 @@ __pycache__/
 .env
 .env.*
 !.env.example
+qa/results/
+
+# local test environment
+TEST_ACCOUNTS_AND_ACCESS.md
+backend/.test_env_*/
