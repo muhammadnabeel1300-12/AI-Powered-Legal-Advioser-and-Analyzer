@@ -214,6 +214,7 @@ export default function Shell({ portal = 'user' }) {
 
 function PortalShell({ portal }) {
   const Admin = portal === 'admin' ? AdminProvider : ConsultProvider      // admins have no private chats
+  const { user: me } = useSession()
   const [mobile, setMobile] = useState(false)
   const loc = useLocation()
   const [cmd, setCmd] = useState(false)
@@ -259,6 +260,7 @@ function PortalShell({ portal }) {
         <Sidebar portal={portal} open={mobile} close={() => setMobile(false)} openHelp={() => setHelp(true)} />
         <main className="content" id="main" tabIndex={-1}>
           <Crumbs portal={portal} />
+          {me?.mustChangePassword && <div className="callout" role="status" style={{ marginBottom: 16 }}><ShieldCheck size={16} aria-hidden="true" /><span>You are using a starting password. <Link to={`/${portal}/settings?tab=Security`}>Choose your own password now</Link> under Settings, Security.</span></div>}
           <AnimatePresence mode="wait">
             <motion.div key={loc.pathname} className="page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}>
               <Guarded portal={portal} />

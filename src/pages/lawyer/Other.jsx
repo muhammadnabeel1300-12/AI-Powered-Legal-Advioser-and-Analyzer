@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSession } from '../../components/session'
-import { PasswordForm, NotificationPrefs, lastSignIn } from '../../components/account'
+import { PasswordForm, TwoFactor, NotificationPrefs, lastSignIn } from '../../components/account'
 import { api } from '../../lib/api'
 import { saveDocument } from '../../lib/files'
 import { checkFile, nameError, PK_MOBILE } from '../../lib/validate'
@@ -64,7 +64,7 @@ export function Calendar() {
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export function LawyerSettings() {
-  const [tab, setTab] = useState('Personal'); const toast = useToast()
+  const [tab, setTab] = useState(new URLSearchParams(window.location.search).get('tab') === 'Security' ? 'Security' : 'Personal'); const toast = useToast()
   const { user, reload } = useSession()
   const [lp, setLp] = useState(null); const [f, setF] = useState(null); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false)
   const fill = l => { setLp(l); setF({ name: user.fullName, phone: user.phone ? `0${user.phone.slice(3, 6)} ${user.phone.slice(6)}` : '', spec: l.specialization || '', exp: String(l.experienceYears ?? ''), fee: String(l.consultationFee?.amount ?? ''), office: l.officeAddress || '',
@@ -98,7 +98,7 @@ export function LawyerSettings() {
           <div style={{ margin: '14px 0 8px', fontWeight: 800, fontSize: 12 }}>Available days</div><div role="group" aria-label="Available days" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{DAYS.map(d => <button key={d} type="button" aria-pressed={f.days.includes(d)} className={`chip ${f.days.includes(d) ? 'on' : ''}`} onClick={() => { setErr({ ...err, days: undefined }); setF({ ...f, days: f.days.includes(d) ? f.days.filter(x => x !== d) : [...f.days, d] }) }}>{d}</button>)}</div>{err.days && <span className="err" role="alert">{err.days}</span>}
           <div className="row" style={{ marginTop: 16 }}><Field label="From"><input className="input" type="time" value={f.from} onChange={up('from')} /></Field><Field label="To" error={err.to}><input className="input" type="time" value={f.to} onChange={up('to')} /></Field></div></>}
         {tab === 'Notifications' && <NotificationPrefs portal="lawyer" />}
-        {tab === 'Security' && <><PasswordForm /><div className="divider" /><div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">{lastSignIn(user)}</span></div></div></>}
+        {tab === 'Security' && <><PasswordForm /><div className="divider" /><TwoFactor /><div className="divider" /><div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">{lastSignIn(user)}</span></div></div></>}
         {['Personal', 'Professional', 'Availability'].includes(tab) && <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" onClick={save} disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Save changes'}</Btn></div>}
       </div>
     </>

@@ -136,7 +136,7 @@ def users(p: Page = Depends(), role: str | None = Query(None, pattern="^(citizen
     if q:
         rx = re.compile(re.escape(q), re.I)
         match["$or"] = [{"fullName": rx}, {"email": rx}]
-    rows = list(db.users.find(match, {"passwordHash": 0, "security": 0}).sort([("createdAt", -1), ("_id", 1)]).skip(p.skip).limit(p.limit))
+    rows = list(db.users.find(match, {"passwordHash": 0, "security": 0, "twoFactor": 0}).sort([("createdAt", -1), ("_id", 1)]).skip(p.skip).limit(p.limit))
     n = {r["_id"]: r["n"] for r in db.conversations.aggregate([{"$match": {"participants": {"$in": [r["_id"] for r in rows]}}}, {"$unwind": "$participants"},
                                                                {"$group": {"_id": "$participants", "n": {"$sum": 1}}}])}
     for r in rows:

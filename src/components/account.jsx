@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Btn, Field, Switch, useToast } from './ui'
 import { useSession } from './session'
 import { api, setAccessToken } from '../lib/api'
@@ -22,7 +22,7 @@ export function PasswordForm() {
     setBusy(true)
     try {
       setAccessToken((await api.post('/auth/password/change', { currentPassword: pw.cur, newPassword: pw.nw })).accessToken)
-      setPw(empty); toast(first ? 'Password saved. You can now also log in with your email and password.' : 'Password updated. You were signed out on other devices.'); if (first) await reload()
+      await reload(); setPw(empty); toast(first ? 'Password saved. You can now also log in with your email and password.' : 'Password updated. You were signed out on other devices.')
     } catch (ex) { setErr(ex.fields?.newPassword ? { nw: ex.fields.newPassword } : { [first ? 'nw' : 'cur']: ex.message }) } finally { setBusy(false) }
   }
   return (
@@ -62,6 +62,50 @@ export function EmailForm() {
         <Field label="Password to confirm" error={err.pw} required><input className="input" type="password" autoComplete="current-password" value={f.pw} onChange={up('pw')} /></Field>
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn variant="primary" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Change email'}</Btn></div>
+    </form>
+  )
+}
+
+// Two-factor login: password plus a code from an authenticator app
+export function TwoFactor() {
+  const { user, reload } = useSession(); const toast = useToast()
+  const [step, setStep] = useState('idle')      // idle | password | scan | codes | off
+  const [v, setV] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  const [setup, setSetup] = useState(null); const [qr, setQr] = useState(''); const [codes, setCodes] = useState([])
+  useEffect(() => { if (setup) import('qrcode').then(m => m.default.toDataURL(setup.uri, { margin: 1, width: 200 })).then(setQr).catch(() => setQr('')) }, [setup])
+  const go = s => { setStep(s); setV(''); setErr('') }
+  const submit = async e => {
+    e.preventDefault(); setErr('')
+    if (!v.trim()) { setErr(step === 'scan' ? 'Enter the 6 digits from your app.' : 'Enter your password.'); return }
+    setBusy(true)
+    try {
+      if (step === 'password') { setSetup(await api.post('/auth/2fa/setup', { password: v })); go('scan') }
+      else if (step === 'scan') { setCodes((await api.post('/auth/2fa/enable', { code: v.trim() })).recoveryCodes); go('codes') }
+      else { await api.post('/auth/2fa/disable', { password: v }); await reload(); go('idle'); toast('Two-factor login turned off') }
+    } catch (ex) { setErr(ex.message) } finally { setBusy(false) }
+  }
+  if (step === 'codes') return (
+    <div role="status">
+      <p style={{ fontSize: 13.5, marginBottom: 10 }}>Two-factor login is on. Save these recovery codes now, they are shown only once. Each one lets you log in one time without your phone.</p>
+      <ul className="recovery-codes">{codes.map(c => <li key={c}><code>{c}</code></li>)}</ul>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <Btn onClick={() => navigator.clipboard.writeText(codes.join('\n')).then(() => toast('Recovery codes copied'), () => toast('Copying is blocked. Please write the codes down.', 'error'))}>Copy codes</Btn>
+        <Btn variant="primary" onClick={async () => { await reload(); setSetup(null); setCodes([]); go('idle') }}>I saved them</Btn>
+      </div>
+    </div>)
+  if (step === 'idle') return (
+    <div className="list-row"><div className="grow"><b>Two-factor login {user.twoFactor ? 'is on' : 'is off'}</b><span className="s">{user.twoFactor ? 'A code from your phone is needed at every login.' : 'Asks for a code from an app on your phone, so a stolen password is not enough.'}</span></div>
+      <Btn variant={user.twoFactor ? 'ghost' : 'primary'} onClick={() => go(user.twoFactor ? 'off' : 'password')}>{user.twoFactor ? 'Turn off' : 'Turn on'}</Btn></div>)
+  return (
+    <form onSubmit={submit} noValidate>
+      {step === 'scan' && <div className="two-factor-scan">
+        {qr && <img src={qr} width="180" height="180" alt="QR code for your authenticator app" />}
+        <div><p style={{ fontSize: 13.5 }}>Open an authenticator app, such as Google Authenticator, and scan the picture. If you cannot scan it, type this key:</p><p><code className="key">{setup.key}</code></p></div>
+      </div>}
+      <Field label={step === 'scan' ? 'Code from the app' : 'Your password'} error={err} required>
+        <input className="input" style={{ maxWidth: 320 }} type={step === 'scan' ? 'text' : 'password'} inputMode={step === 'scan' ? 'numeric' : undefined} autoComplete={step === 'scan' ? 'one-time-code' : 'current-password'} value={v} onChange={e => { setV(e.target.value); setErr('') }} /></Field>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><Btn type="button" onClick={() => go('idle')}>Cancel</Btn>
+        <Btn variant={step === 'off' ? 'danger' : 'primary'} type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Please wait…' : step === 'off' ? 'Turn off' : step === 'scan' ? 'Confirm' : 'Continue'}</Btn></div>
     </form>
   )
 }

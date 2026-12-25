@@ -17,7 +17,7 @@ BAR_COUNCILS = ["Pakistan Bar Council", "Islamabad Bar Council", "Punjab Bar Cou
                 "KP Bar Council", "Balochistan Bar Council"]
 LAWYER_STATUS = ["pending", "documents_requested", "approved", "rejected", "suspended"]
 CASE_STATUS = ["submitted", "under_review", "lawyer_assigned", "in_progress", "resolved", "closed"]
-DOC_MIME = ["application/pdf", "image/jpeg", "image/png"]
+DOC_MIME = ["application/pdf", "image/jpeg", "image/png", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain"]
 APPT_STATUS = ["requested", "confirmed", "completed", "cancelled", "no_show"]
 APPT_MODE = ["online", "in_person", "phone"]
 CONV_STATUS = ["pending", "accepted", "declined", "cancelled", "closed"]
@@ -100,6 +100,7 @@ V["users"] = {**obj(["email", "passwordHash", "role", "status", "fullName", "sec
     "preferredLanguage": e(["en", "ur"], nullable=True),
     "avatarDocumentId": opt(OID),
     "googleId": opt(STR, maxLength=64),          # the account number Google uses, only for people who sign in with Google
+    "twoFactor": opt("object"),                  # {secret (encrypted), enabledAt, lastStep, recovery: [hashes]}
     "passwordSet": opt("bool"),                  # false: signed up with Google and has not chosen a password
     "emailVerifiedAt": opt(DATE),
     "phoneVerifiedAt": opt(DATE),
@@ -108,6 +109,7 @@ V["users"] = {**obj(["email", "passwordHash", "role", "status", "fullName", "sec
         "lockedUntil": opt(DATE),
         "lastLoginAt": opt(DATE),
         "passwordChangedAt": opt(DATE),
+        "mustChangePassword": opt("bool"),       # a starting password somebody else knows: the portal asks for a new one
         "tokenVersion": t(INT, minimum=0),
     }),
     "mutedCategories": arr(e(NOTIF_CATS), 6, uniqueItems=True),      # notification types the person switched off
@@ -185,7 +187,7 @@ V["case_documents"] = obj(["ownerId", "fileName", "mimeType", "sizeBytes", "sha2
     "mimeType": e(DOC_MIME),
     "sizeBytes": t(["int", "long"], minimum=1, maximum=5 * 1024 * 1024),
     "sha256": s(64, 64, pattern=r"^[a-f0-9]{64}$"),
-    "storage": obj(["provider", "key"], {"provider": e(["local", "gridfs", "s3", "azure_blob"]), "key": s(10, 200)}),
+    "storage": obj(["provider", "key"], {"provider": e(["local", "gridfs", "s3", "azure_blob"]), "key": s(10, 200), "encrypted": opt("bool")}),
     "sharedWith": arr(obj(["conversationId", "userId", "sharedAt"], {"conversationId": t(OID), "userId": t(OID), "sharedAt": t(DATE)}), 50),
     "analysisStatus": e(["none", "pending", "completed", "failed"]),
     "deletedAt": opt(DATE),

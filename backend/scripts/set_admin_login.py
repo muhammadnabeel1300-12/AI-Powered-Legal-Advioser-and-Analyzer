@@ -38,16 +38,51 @@ def set_login(db, email: str, password: str, new_email: str | None = None) -> st
     return to
 
 
+def holder(db, email: str) -> dict | None:
+    """The citizen or lawyer account that already uses this address."""
+    return db.users.find_one({"email": email.strip().lower(), "role": {"$ne": "admin"}, "deletedAt": None})
+
+
+def second_address(email: str) -> str:
+    """name@gmail.com -> name+citizen@gmail.com: Gmail delivers both to the same inbox."""
+    name, _, domain = email.strip().lower().partition("@")
+    return f"{name}+citizen@{domain}"
+
+
+def make_room(db, email: str) -> str:
+    """Moves the citizen or lawyer account to the second address. Its password, cases and files stay as they are."""
+    user, to = holder(db, email), second_address(email)
+    if db.users.find_one({"email": to}):
+        raise ValueError(f"{to} is also used by an account.")
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"email": to, "updatedAt": now()}})
+    A.revoke_all(db, user["_id"])
+    audit(db, None, "auth.email_moved_on_server", "auth", "user", user["_id"], {"from": user["email"], "to": to})
+    return to
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--email", required=True)
     ap.add_argument("--new-email")
     a = ap.parse_args()
+    move = a.new_email and holder(get_db(), a.new_email)
+    if move:
+        if not a.new_email.lower().endswith("@gmail.com"):
+            sys.exit("The new email is used by another account. Nothing changed.")
+        print(f"{a.new_email} is already used by the {move['role']} account of {move['fullName']}.")
+        print(f"That account can move to {second_address(a.new_email)}. Mail to it still arrives in the same Gmail inbox, and its password stays the same.")
+        if input("Move it and give the address to the Super Admin? Type yes: ").strip().lower() != "yes":
+            sys.exit("Nothing changed.")
     print(f"Database: {settings.mongodb_db}. The password stays invisible while you type it.")
     pw = getpass.getpass("New password: ")
     if pw != getpass.getpass("Repeat the password: "):
         sys.exit("The passwords do not match. Nothing changed.")
+    problem = password_problem(pw)
+    if problem:
+        sys.exit(f"{problem} Nothing changed.")
     try:
+        if move:
+            print("The other account now logs in with", make_room(get_db(), a.new_email))
         print("Done. Log in with", set_login(get_db(), a.email, pw, a.new_email))
     except ValueError as e:
         sys.exit(f"{e} Nothing changed.")

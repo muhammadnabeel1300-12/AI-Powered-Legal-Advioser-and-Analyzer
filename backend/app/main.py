@@ -29,9 +29,9 @@ async def lifespan(_: FastAPI):
         log.info("MongoDB ready: %s", settings.mongodb_db)
         try:
             if ensure_initial_admin(db, settings.initial_admin_email, settings.initial_admin_password, settings.initial_admin_name):
-                log.warning("First Super Admin created from INITIAL_ADMIN_EMAIL. Now remove INITIAL_ADMIN_PASSWORD from .env.")
+                log.warning("First Super Admin created from SUPER_ADMIN_EMAIL. Now remove SUPER_ADMIN_PASSWORD from .env.")
         except ValueError as e:
-            log.error("INITIAL_ADMIN_PASSWORD was refused, no Super Admin created: %s", e)
+            log.error("SUPER_ADMIN_PASSWORD was refused, no Super Admin created: %s", e)
     except ServerSelectionTimeoutError:
         log.error("MongoDB is not reachable at %s. Start the MongoDB service.", settings.mongodb_host)
     yield

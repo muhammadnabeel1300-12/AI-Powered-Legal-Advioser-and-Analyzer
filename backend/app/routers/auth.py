@@ -14,11 +14,11 @@ from ..deps import client_info, current_user
 from ..schema import BAR_COUNCILS, LEGAL_AREAS, VERIF_DOC_KINDS
 from ..security import DUMMY_HASH, check_password, hash_password, new_refresh_token, password_problem, rate_limit, token_hash
 from ..services import auth_service as A
-from ..services import google
+from ..services import google, two_factor
 from ..services.activity import audit, notify_admins
 from ..services.applications import attach_to_application
 from ..services.platform import platform
-from ..utils import now
+from ..utils import now, oid
 from .documents import store_document
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -291,9 +291,65 @@ def _enter(db: Database, user: dict, response: Response, info: dict, remember: b
             raise HTTPException(403, "This admin account is turned off. Ask the Super Admin to turn it on.")
     if user["role"] != "admin" and platform(db)["maintenance"]:
         raise HTTPException(503, "The platform is under maintenance. Please try again later.")
+    if two_factor.is_on(user) and method not in ("app", "recovery"):
+        return {"twoFactor": True, "ticket": two_factor.ticket(user, remember)}
     db.users.update_one({"_id": user["_id"]}, {"$set": {"security.failedLoginCount": 0, "security.lockedUntil": None, "security.lastLoginAt": now()}})
-    audit(db, user, "auth.login", "auth", "user", user["_id"], {"method": "google"} if method == "google" else None, info)
+    audit(db, user, "auth.login", "auth", "user", user["_id"], {"method": method} if method != "password" else None, info)
     return A.issue_session(db, response, user, info["userAgent"], remember)
+
+
+class TwoFactorLoginIn(BaseModel):
+    ticket: str = Field(max_length=1000)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class TwoFactorCodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class TwoFactorPasswordIn(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/2fa/login", dependencies=[Depends(rate_limit("2fa", 20, 600))])
+def two_factor_login(body: TwoFactorLoginIn, request: Request, response: Response, db: Database = Depends(get_db)):
+    """The second step of a login: the code from the authenticator app, or a recovery code."""
+    t = two_factor.read_ticket(body.ticket)
+    user = db.users.find_one({"_id": oid(t["sub"], "Account"), "deletedAt": None})
+    if not user or user["security"]["tokenVersion"] != t["tv"] or not two_factor.is_on(user):
+        raise HTTPException(401, "This took too long. Please log in again.")
+    info = client_info(request)
+    try:
+        method = two_factor.check(db, user, body.code)
+    except HTTPException:
+        audit(db, user, "auth.2fa_failed", "auth", "user", user["_id"], None, info)
+        raise
+    return _enter(db, user, response, info, t["rem"], method)
+
+
+@router.post("/2fa/setup", dependencies=[Depends(rate_limit("2fa", 20, 600))])
+def two_factor_setup(body: TwoFactorPasswordIn, user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    """A new secret for the authenticator app. Nothing changes until a code from the app confirms it."""
+    if user.get("passwordSet") is False or not check_password(body.password, user["passwordHash"]):
+        raise HTTPException(400, "Your current password is not correct.")
+    return two_factor.start(db, user)
+
+
+@router.post("/2fa/enable", dependencies=[Depends(rate_limit("2fa", 20, 600))])
+def two_factor_enable(body: TwoFactorCodeIn, request: Request, user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    """Turns it on. The recovery codes are shown this one time."""
+    codes = two_factor.confirm(db, user, body.code)
+    audit(db, user, "auth.2fa_on", "auth", "user", user["_id"], None, client_info(request))
+    return {"recoveryCodes": codes}
+
+
+@router.post("/2fa/disable", dependencies=[Depends(rate_limit("2fa", 20, 600))])
+def two_factor_disable(body: TwoFactorPasswordIn, request: Request, user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    if not two_factor.is_on(user) or user.get("passwordSet") is False or not check_password(body.password, user["passwordHash"]):
+        raise HTTPException(400, "Your current password is not correct.")
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"twoFactor": None, "updatedAt": now()}})
+    audit(db, user, "auth.2fa_off", "auth", "user", user["_id"], None, client_info(request))
+    return {"off": True}
 
 
 @router.get("/options")
@@ -392,7 +448,7 @@ def reset_password(body: ResetIn, request: Request, db: Database = Depends(get_d
     if not user:
         raise HTTPException(400, "That code is not correct. Check the message and try again.")
     A.check_code(db, user, "reset_password", body.code, consume=True)
-    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "passwordSet": True, "security.passwordChangedAt": now(),
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "passwordSet": True, "security.mustChangePassword": False, "security.passwordChangedAt": now(),
                                                          "security.failedLoginCount": 0, "security.lockedUntil": None, "updatedAt": now()}})
     A.revoke_all(db, user["_id"])
     audit(db, user, "auth.password_reset", "auth", "user", user["_id"], None, client_info(request))
@@ -428,7 +484,9 @@ def change_email(body: EmailIn, request: Request, response: Response, user: dict
 def change_password(body: ChangeIn, request: Request, response: Response, user: dict = Depends(current_user), db: Database = Depends(get_db)):
     if user.get("passwordSet") is not False and not check_password(body.currentPassword, user["passwordHash"]):
         raise HTTPException(400, "Your current password is not correct.")
-    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "passwordSet": True, "security.passwordChangedAt": now(), "updatedAt": now()}})
+    if check_password(body.newPassword, user["passwordHash"]):
+        raise HTTPException(422, "Choose a password that is different from the current one.")
+    db.users.update_one({"_id": user["_id"]}, {"$set": {"passwordHash": hash_password(body.newPassword), "passwordSet": True, "security.mustChangePassword": False, "security.passwordChangedAt": now(), "updatedAt": now()}})
     A.revoke_all(db, user["_id"])
     audit(db, user, "auth.password_change", "auth", "user", user["_id"], None, client_info(request))
     fresh = db.users.find_one({"_id": user["_id"]})

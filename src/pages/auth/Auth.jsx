@@ -137,6 +137,26 @@ function GoogleButton({ onCredential, onOff }) {
 /* ---------- 2. Login ---------- */
 // administrators have their own page: there is no public sign-up for them
 export const AdminLogin = () => <Login admin />
+// second step of the login for accounts with two-factor login
+function CodeStep({ ticket, onDone, onBack }) {
+  const [code, setCode] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  const { loginCode } = useSession()
+  const submit = async e => {
+    e.preventDefault()
+    if (code.trim().length < 6) { setErr('Enter the 6 digits from your app, or a recovery code.'); return }
+    setBusy(true)
+    try { onDone(await loginCode(ticket, code.trim())) } catch (ex) { setErr(ex.message); setBusy(false) }
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <div className="auth-head"><h1 className="auth-title">Enter your code</h1><p className="sub">Open your authenticator app and type the code for this account.</p></div>
+      <IconInput icon={Lock} label="6-digit code or recovery code" name="code" autoComplete="one-time-code" value={code} onChange={v => { setCode(v); setErr('') }} error={err} />
+      <Btn variant="primary" size="lg" className="block" type="submit" disabled={busy} aria-busy={busy}>{busy ? 'Checking…' : 'Login'}</Btn>
+      <p className="auth-foot"><button type="button" className="link" onClick={onBack}>Back to login</button></p>
+    </form>
+  )
+}
+
 export function Login({ admin = false }) {
   useTitle(admin ? 'Admin login' : 'Login')
   const from = useLocation().state?.from
@@ -148,6 +168,8 @@ export function Login({ admin = false }) {
   const nav = useNavigate(); const toast = useToast(); const session = useSession()
   const set = k => v => { setF(x => ({ ...x, [k]: v })); setErr(e => ({ ...e, [k]: undefined })); setFormErr('') }
   const fail = msg => { setBusy(false); setFormErr(msg) }
+  const [ticket, setTicket] = useState('')      // set when the account also asks for a code
+  const welcome = u => { toast(`Welcome back, ${firstName(u.fullName)}`); nav(from?.startsWith(`/${u.portal}/`) ? from : PORTAL_HOME[u.portal]) }      // back to the page that asked for a login
   const submit = async e => {
     e.preventDefault()
     const er = {}; const ie = idError(f.email); if (ie) er.email = ie
@@ -156,14 +178,15 @@ export function Login({ admin = false }) {
     setBusy(true)
     try {   // the portal comes from the account's role
       const u = await session.login(f.email.trim(), f.password, remember, admin)
-      toast(`Welcome back, ${firstName(u.fullName)}`); nav(from?.startsWith(`/${u.portal}/`) ? from : PORTAL_HOME[u.portal])   // back to the page that asked for a login
+      if (u.ticket) { setTicket(u.ticket); setBusy(false) } else welcome(u)
     } catch (ex) { fail(ex.message) }
   }
   const google = async credential => {
     setBusy(true); setFormErr('')
-    try { const u = await session.loginGoogle(credential, remember); toast(`Welcome, ${firstName(u.fullName)}`); nav(from?.startsWith(`/${u.portal}/`) ? from : PORTAL_HOME[u.portal]) } catch (ex) { fail(ex.message) }
+    try { const u = await session.loginGoogle(credential, remember); if (u.ticket) { setTicket(u.ticket); setBusy(false); return } toast(`Welcome, ${firstName(u.fullName)}`); nav(from?.startsWith(`/${u.portal}/`) ? from : PORTAL_HOME[u.portal]) } catch (ex) { fail(ex.message) }
   }
   const social = p => toast(`${p} sign-in is not available yet. Please use your email or phone.`)
+  if (ticket) return <AuthPage cls="login" art={<div className="login-art"><PillarsArt /></div>}><Brand /><div className="login-card"><CodeStep ticket={ticket} onDone={welcome} onBack={() => { setTicket(''); set('password')('') }} /></div></AuthPage>
   return (
     <AuthPage cls="login" art={<div className="login-art"><PillarsArt /></div>}>
       <Brand />

@@ -4,7 +4,7 @@ import { Sparkles, CheckCircle2, Timer, FileSearch, Plus, Download, Check, Trash
 import { PageHeader, Counter, ChartTip, Btn, Status, Badge, Modal, Field, useToast, Tabs, Switch, Empty, useTable, SearchBox, Th, Pager, RowAction, Confirm, Avatar, Seg, PageSkeleton } from '../../components/ui'
 import { useOverview } from '../../components/overview'
 import { useSession } from '../../components/session'
-import { PasswordForm, EmailForm, NotificationPrefs, lastSignIn } from '../../components/account'
+import { PasswordForm, TwoFactor, EmailForm, NotificationPrefs, lastSignIn } from '../../components/account'
 import { api, ago } from '../../lib/api'
 import { saveCsv } from '../../lib/files'
 import { nameError } from '../../lib/validate'
@@ -212,7 +212,7 @@ function AdminProfile() {
 }
 
 export function AdminSettings() {
-  const [tab, setTab] = useState('Profile')
+  const [tab, setTab] = useState(new URLSearchParams(window.location.search).get('tab') === 'Security' ? 'Security' : 'Profile')
   const { can } = useAdmin(); const { user } = useSession()
   return (
     <>
@@ -220,7 +220,7 @@ export function AdminSettings() {
       <Tabs id="as" value={tab} onChange={setTab} tabs={can('settings', 'edit') ? ['Profile', 'Security', 'Notifications', 'Platform'] : ['Profile', 'Security', 'Notifications']} />
       <div className="card" style={{ maxWidth: 720 }}>
         {tab === 'Profile' && <AdminProfile />}
-        {tab === 'Security' && <><h3 style={{ marginBottom: 12 }}>Login email</h3><EmailForm /><div className="divider" /><h3 style={{ marginBottom: 12 }}>Password</h3><PasswordForm /><div className="divider" /><div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">{lastSignIn(user)}</span></div></div></>}
+        {tab === 'Security' && <><h3 style={{ marginBottom: 12 }}>Login email</h3><EmailForm /><div className="divider" /><h3 style={{ marginBottom: 12 }}>Password</h3><PasswordForm /><div className="divider" /><TwoFactor /><div className="divider" /><div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">{lastSignIn(user)}</span></div></div></>}
         {tab === 'Notifications' && <NotificationPrefs portal="admin" />}
         {tab === 'Platform' && <PlatformSwitches />}
       </div>

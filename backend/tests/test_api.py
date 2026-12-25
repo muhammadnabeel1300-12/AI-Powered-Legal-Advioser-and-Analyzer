@@ -87,6 +87,7 @@ def test_refresh_rotation_and_reuse_detection(api):
     assert old
     r2 = api.post("/api/auth/refresh")
     assert r2.status_code == 200 and r2.json()["accessToken"]
+    api.cookies.clear()
     api.cookies.set("ala_rt", old, path="/api/auth")             # replay the used token
     assert api.post("/api/auth/refresh").status_code == 401
     api.cookies.clear()

@@ -35,3 +35,13 @@ def test_login_set_on_the_server(api, db):
     assert set_login(db, "locked.boss@example.com", "Fresh@5678", "Free.Boss@example.com") == "free.boss@example.com"
     assert api.get("/api/auth/me", headers=h).status_code == 401
     assert login(api, "free.boss@example.com", "Fresh@5678", admin=True)
+
+
+def test_the_super_admin_takes_an_address_a_citizen_uses(api, db):
+    from scripts.set_admin_login import holder, make_room, set_login
+    make_admin(db, "old.boss@example.com", role="super_admin")
+    api.post("/api/auth/register/citizen", json={"fullName": "Same Person", "email": "same.person@gmail.com", "password": PW, "acceptTerms": True})
+    assert holder(db, "Same.Person@gmail.com")["fullName"] == "Same Person" and holder(db, "old.boss@example.com") is None
+    assert make_room(db, "same.person@gmail.com") == "same.person+citizen@gmail.com"
+    assert set_login(db, "old.boss@example.com", "Fresh@5678", "same.person@gmail.com") == "same.person@gmail.com"
+    assert login(api, "same.person@gmail.com", "Fresh@5678", admin=True) and login(api, "same.person+citizen@gmail.com")

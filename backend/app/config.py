@@ -1,4 +1,5 @@
 """Settings. Every value can be set in backend/.env (see .env.example). Secrets never live in the code."""
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     refresh_cookie: str = "ala_rt"
 
     cors_origins: str = "http://localhost:5173,http://localhost:4173"
+    data_key: str = ""                           # 32 random bytes in base64; encrypts stored files and two-factor secrets. Losing it loses the files
     storage_provider: str = "local"              # local (files on disk) | gridfs (inside MongoDB, for hosts whose disk is wiped)
     upload_dir: str = "./uploads"
     outbox_dir: str = "./outbox"                 # e-mail/SMS are planned; codes are written here as text files
@@ -51,10 +53,11 @@ class Settings(BaseSettings):
     max_failed_logins: int = 5
     lock_minutes: int = 15
 
-    # first Super Admin, created once at start-up when the database has none (then remove the password from .env)
-    initial_admin_email: str = ""
-    initial_admin_password: str = ""
-    initial_admin_name: str = "Super Admin"
+    # The first Super Admin: SUPER_ADMIN_EMAIL, SUPER_ADMIN_PASSWORD, SUPER_ADMIN_NAME (the older names INITIAL_ADMIN_* still work).
+    # Made once by scripts.seed_super_admin, or at start-up when the database has no Super Admin. Then remove the password from .env.
+    initial_admin_email: str = Field("", validation_alias=AliasChoices("super_admin_email", "initial_admin_email"))
+    initial_admin_password: str = Field("", validation_alias=AliasChoices("super_admin_password", "initial_admin_password"))
+    initial_admin_name: str = Field("Super Admin", validation_alias=AliasChoices("super_admin_name", "initial_admin_name"))
 
     # How many reverse proxies append to X-Forwarded-For in front of the API (0 = none, use the socket address).
     # Too low: all visitors share one rate limit. Too high: a visitor can choose the address we see.
@@ -92,5 +95,7 @@ if settings.storage_provider not in ("local", "gridfs"):
 
 if len(settings.jwt_secret) < 32:
     raise RuntimeError("JWT_SECRET is missing or shorter than 32 characters. Run backend/setup.ps1 or set it in backend/.env")
+if settings.is_production and not settings.data_key:
+    raise RuntimeError("DATA_KEY is missing: stored files must be encrypted in production")
 if settings.is_production and settings.dev_expose_codes:
     raise RuntimeError("DEV_EXPOSE_CODES must be false in production")

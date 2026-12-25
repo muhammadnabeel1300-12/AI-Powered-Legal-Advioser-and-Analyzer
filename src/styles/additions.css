@@ -626,3 +626,9 @@ a.ref-tile:focus-visible{outline:3px solid #0B7F57;outline-offset:2px}
 .ans-lw{padding:14px}
 .simple{background:#fff;border:1px solid #CFE6DB;padding:14px}.simple h5{color:#08704C}.simple p{margin:0;line-height:1.75}
 .google-box{display:flex;justify-content:center;margin-bottom:6px;min-height:44px}.google-box[hidden]{display:none}.google-note{font-size:12px;text-align:center;margin:0 0 10px}
+
+/* two-factor login */
+.two-factor-scan { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.two-factor-scan > div { flex: 1; min-width: 220px; }
+.two-factor-scan .key { font-size: 14px; letter-spacing: 1px; word-break: break-all; background: #F2FAF6; padding: 6px 10px; border-radius: 8px; }
+.recovery-codes { list-style: none; padding: 12px; margin: 0 0 12px; background: #F2FAF6; border-radius: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; font-size: 14px; }

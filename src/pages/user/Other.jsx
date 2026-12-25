@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import UserAvatar, { savePhoto, readPhoto } from '../../components/UserAvatar'
 import { useConsults } from '../../components/consults'
-import { PasswordForm, NotificationPrefs, lastSignIn } from '../../components/account'
+import { PasswordForm, TwoFactor, NotificationPrefs, lastSignIn } from '../../components/account'
 import { api } from '../../lib/api'
 import { saveBlob, saveDocument } from '../../lib/files'
 import { checkFile, nameError, PK_MOBILE } from '../../lib/validate'
@@ -191,7 +191,7 @@ export function UserSettings() {
                 <div style={{ display: 'flex', gap: 8 }}><Btn disabled={!dirty} onClick={() => { setP(saved); setPerr({}) }}>Discard</Btn><Btn variant="primary" disabled={!dirty || busy} onClick={savePersonal}>{busy ? 'Saving…' : 'Save changes'}</Btn></div></div></>}
             {tab === 'Security' && <>
               <div className="prof-sec-h"><h3>Password &amp; security</h3><p className="muted">Use a strong password you do not use on other websites.</p></div>
-              <PasswordForm />
+              <PasswordForm /><div className="divider" /><TwoFactor />
               <div className="divider" />
               <div className="list-row"><ShieldCheck size={18} color="var(--success)" /><div className="grow"><b>Last sign-in</b><span className="s">{lastSignIn(me)}</span></div></div>
               <div className="callout danger" style={{ marginTop: 12 }}><Trash2 size={16} color="var(--danger)" /><div style={{ flex: 1 }}><b>Delete account</b><div style={{ fontSize: 12.5 }}>Closes your account and signs you out everywhere. Records are kept for the audit log.</div></div><Btn variant="danger" size="sm" onClick={() => { setDelPw(''); setDelErr(''); setDel(true) }}>Delete</Btn></div></>}

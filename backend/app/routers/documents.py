@@ -32,7 +32,7 @@ async def upload(file: UploadFile = File(...), purpose: str = Form("personal"), 
 
 async def store_document(db: Database, user: dict, file: UploadFile, purpose: str, case_id=None) -> dict:
     """Checks and writes the file, then its metadata. A failed insert leaves no file behind."""
-    meta = await storage.save_upload(file)
+    meta = await storage.save_upload(file, scans_only=purpose == "verification")
     t = now()
     doc = {"ownerId": user["_id"], "caseId": case_id, "purpose": purpose, **meta, "sharedWith": [], "analysisStatus": "none",
            "deletedAt": None, "createdAt": t, "updatedAt": t}

@@ -21,17 +21,19 @@ export function SessionProvider({ children }) {
   useEffect(() => { setSlow(false); if (state.status !== 'checking') return; const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t) }, [state.status])
   // signed out elsewhere, suspended or expired: leave the portal instead of showing old data
   useEffect(() => { setOnSignedOut(() => setState(s => s.user ? { ...s, user: null } : s)) }, [])
+  // a new session, or { ticket } when the account also asks for a code from the authenticator app
+  const enter = r => {
+    if (r.twoFactor) return { ticket: r.ticket }
+    setAccessToken(r.accessToken)
+    setState(s => ({ ...s, user: r.user, left: false }))
+    return r.user
+  }
   const login = useCallback(async (identifier, password, remember, admin = false) => {
-    const r = await api.post(admin ? '/auth/admin/login' : '/auth/login', { identifier, password, remember })
-    setAccessToken(r.accessToken)
-    setState(s => ({ ...s, user: r.user, left: false }))
-    return r.user
+    return enter(await api.post(admin ? '/auth/admin/login' : '/auth/login', { identifier, password, remember }))
   }, [])
+  const loginCode = useCallback(async (ticket, code) => enter(await api.post('/auth/2fa/login', { ticket, code })), [])
   const loginGoogle = useCallback(async (credential, remember) => {
-    const r = await api.post('/auth/google', { credential, remember })
-    setAccessToken(r.accessToken)
-    setState(s => ({ ...s, user: r.user, left: false }))
-    return r.user
+    return enter(await api.post('/auth/google', { credential, remember }))
   }, [])
   const logout = useCallback(async () => {
     try { await api.post('/auth/logout') }
@@ -42,7 +44,7 @@ export function SessionProvider({ children }) {
   const reload = useCallback(async () => { const u = await api.get('/auth/me'); setState(s => ({ ...s, user: u })); return u }, [])
   if (state.status === 'checking' && slow) return <Waking />
   if (state.status === 'offline') return <ServerDown retry={start} />
-  return <Ctx.Provider value={{ ...state, login, loginGoogle, logout, reload }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ ...state, login, loginCode, loginGoogle, logout, reload }}>{children}</Ctx.Provider>
 }
 
 // a sleeping server needs up to a minute

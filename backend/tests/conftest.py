@@ -1,5 +1,6 @@
 """Tests run against a separate database (pakistan_legal_advisor_test) that is created and dropped by the tests.
 The development database is never touched."""
+import base64
 import os
 import secrets
 
@@ -8,8 +9,10 @@ TEST_DB = "pakistan_legal_advisor_test" + os.environ.get("TEST_DB_SUFFIX", "")  
 os.environ["MONGODB_DB"] = TEST_DB
 os.environ["MONGODB_URI"] = os.environ.get("TEST_MONGODB_URI", "mongodb://127.0.0.1:27017")      # never the online database in .env
 os.environ["DEV_EXPOSE_CODES"] = "true"
+os.environ["STORAGE_PROVIDER"] = "local"
 os.environ["UPLOAD_DIR"] = "./.test_uploads"
-os.environ["INITIAL_ADMIN_EMAIL"] = ""
+os.environ["INITIAL_ADMIN_EMAIL"] = os.environ["SUPER_ADMIN_EMAIL"] = os.environ["SUPER_ADMIN_PASSWORD"] = ""
+os.environ["DATA_KEY"] = base64.b64encode(os.urandom(32)).decode()
 os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
 
 import pytest  # noqa: E402

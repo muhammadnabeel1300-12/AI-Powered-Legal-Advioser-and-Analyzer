@@ -68,6 +68,8 @@ def new_code() -> str:
 
 
 def password_problem(pw: str) -> str | None:
+    if len(pw.encode()) > 72:                    # bcrypt reads 72 bytes; a longer password would silently be cut
+        return "Password must be at most 72 characters."
     if len(pw) < 8 or len(pw) > 128:
         return "Password must be 8 to 128 characters."
     if not any(c.islower() for c in pw) or not any(c.isupper() for c in pw):
