@@ -27,7 +27,7 @@ from app.utils import now  # noqa: E402
 PW = "Test@1234"
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def db():
     assert get_db().name == TEST_DB, "tests must never run on the development database"
     client().drop_database(TEST_DB)
@@ -38,7 +38,7 @@ def db():
     client().drop_database(TEST_DB)
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def api(db):
     with TestClient(app) as c:
         yield c
