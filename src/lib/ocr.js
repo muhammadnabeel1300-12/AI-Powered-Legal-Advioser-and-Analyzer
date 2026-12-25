@@ -29,7 +29,7 @@ export async function readScan(file, onProgress) {
   const worker = await createWorker('eng', 1, { workerPath: at + '/worker.min.js', corePath: at, langPath: at, logger: m => m.status === 'recognizing text' && onProgress?.(Math.round((i + m.progress) / list.length * 100)) })
   try {
     let text = '', sum = 0
-    for (; i < list.length; i++) { const { data } = await worker.recognize(list[i]); text += data.text + '\n'; sum += data.confidence }
+    for (; i < list.length; i++) { const { data } = await worker.recognize(list[i]); text += data.text + '\f'; sum += data.confidence }
     return { text: text.slice(0, 60000), confidence: sum / list.length, read: list.length, pages }
   } finally { await worker.terminate() }
 }

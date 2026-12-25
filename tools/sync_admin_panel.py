@@ -27,7 +27,7 @@ s=sub(s,("import { ConsultProvider } from './consults'\n",''),("import { NAV, PO
 s=s.replace("portal === 'user' ? { ...CRUMBS, ...CRUMBS_USER } : CRUMBS","CRUMBS").replace('<Admin>','<AdminProvider>').replace('</Admin>','</AdminProvider>')
 s=cut(s,'// Until an administrator approves the licence','// admin pages the signed-in admin has no permission for')
 s=re.sub(r"  const \{ user \} = useSession\(\)\n  if \(portal === 'lawyer'.*\n",'',s)
-s=cut(s,"  const [t, d] = HELP_CARD[portal]","}\n\nconst FAQ"); s=re.sub(r'// "Need help\?" card.*\nconst HELP_CARD.*\n','',s); s=s.replace("  if (portal === 'admin') return (   // the admin sidebar ends with Log out instead of a help card (reference picture)","  return (")
+s=cut(s,"  const [t, d, to = ","}\n\nconst FAQ"); s=re.sub(r'// "Need help\?" card.*\nconst HELP_CARD.*\n','',s); s=s.replace("  if (portal === 'admin') return (   // the admin sidebar ends with Log out instead of a help card (reference picture)","  return (")
 s=re.sub(r"  lawyer: \[\['How do I get new clients.*\n",'',s)
 s=sub(s,("portal === 'admin' ? '/admin/login' : '/login'","'/admin/login'"),("  if (user.portal !== portal) return <Navigate to={PORTAL_HOME[user.portal]} replace />\n","  if (user.portal !== 'admin') return <NotAdmin />\n"),("// With the API running, a portal opens only","function NotAdmin() {\n  const signOut = useSignOut()\n  return <div className=\"denied\" role=\"alert\"><h1>Administrators only</h1><p>This account is not an administrator.</p><Btn variant=\"primary\" onClick={signOut}>Log out</Btn></div>\n}\n\n// With the API running, a portal opens only"))
 s=s.replace("portal = 'user'","portal = 'admin'").replace("import { useSession, PORTAL_HOME }","import { useSession }")

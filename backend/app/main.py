@@ -1,8 +1,12 @@
 """AI Legal Advisor and Analyzer: REST API on MongoDB.  Run:  uvicorn app.main:app --port 8000"""
 import logging
+import secrets
+import time
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -10,7 +14,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError, ServerSelectionTimeo
 
 from . import db as database
 from .config import settings
-from .routers import admin, ai, appointments, auth, cases, conversations, documents, kb, lawyers, notifications, payments, reviews, users
+from .routers import admin, ai, appointments, auth, cases, complaints, conversations, documents, kb, lawyers, notifications, payments, reviews, system, users
 from .schema import ensure_schema, seed_rbac
 from .services.admin_setup import ensure_initial_admin
 from .utils import now
@@ -44,9 +48,30 @@ app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.co
                    allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 
+def record_error(rid: str, method: str, path: str, error: str):
+    try:
+        t = now()
+        database.get_db().server_errors.insert_one({"requestId": rid, "method": method, "path": path[:200], "error": error[:200], "at": t, "expiresAt": t + timedelta(days=30)})
+    except PyMongoError:
+        log.warning("Request %s: the error could not be stored", rid)
+
+
 @app.middleware("http")
 async def secure_headers(request: Request, call_next):
-    r = await call_next(request)
+    rid, t0 = secrets.token_hex(8), time.perf_counter()
+    try:
+        r = await call_next(request)
+    except Exception as e:                                   # a fault nobody handled: a readable answer, and a record for the System page
+        log.exception("Request %s failed", rid)
+        request.state.error = type(e).__name__
+        r = JSONResponse({"detail": "Something went wrong. Please try again."}, 500)
+    route = getattr(request.scope.get("route"), "path", None) or "(unknown address)"      # the pattern, so no id or name is written down
+    if r.status_code >= 500:
+        await run_in_threadpool(record_error, rid, request.method, route, getattr(request.state, "error", f"HTTP {r.status_code}"))
+    ms = (time.perf_counter() - t0) * 1000
+    if request.url.path.startswith("/api") and request.url.path != "/api/health":
+        log.info("%s %s %s %d %.0f ms", rid, request.method, route, r.status_code, ms)
+    r.headers["X-Request-Id"] = rid
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["X-Frame-Options"] = "DENY"
     r.headers["Referrer-Policy"] = "no-referrer"
@@ -86,12 +111,13 @@ async def db_down(_: Request, e: ServerSelectionTimeoutError):
 
 
 @app.exception_handler(PyMongoError)
-async def db_error(_: Request, e: PyMongoError):
+async def db_error(req: Request, e: PyMongoError):
+    req.state.error = type(e).__name__
     log.exception("Database error")
     return JSONResponse({"detail": "Something went wrong. Please try again."}, 500)
 
 
-for r in (auth, users, lawyers, cases, documents, conversations, appointments, ai, payments, notifications, reviews, admin, kb):
+for r in (auth, users, lawyers, cases, documents, conversations, appointments, ai, payments, notifications, reviews, admin, kb, complaints, system):
     app.include_router(r.router)
 
 

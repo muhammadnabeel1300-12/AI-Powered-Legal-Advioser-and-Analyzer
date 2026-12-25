@@ -60,10 +60,51 @@ def make_room(db, email: str) -> str:
     return to
 
 
+def ask(prompt: str) -> str:
+    """Reads a password and shows a star for every letter (on Windows; other systems show nothing)."""
+    try:
+        import msvcrt
+    except ImportError:
+        return getpass.getpass(prompt)
+    if not sys.stdin.isatty():
+        return getpass.getpass(prompt)
+    print(prompt, end="", flush=True)
+    got = ""
+    while True:
+        c = msvcrt.getwch()
+        if c in "\r\n":
+            print()
+            return got
+        if c == "\x03":
+            raise KeyboardInterrupt
+        if c in "\x00\xe0":                 # an arrow or function key sends two codes
+            msvcrt.getwch()
+        elif c == "\b":
+            if got:
+                got = got[:-1]
+                print("\b \b", end="", flush=True)
+        elif c >= " ":
+            got += c
+            print("*", end="", flush=True)
+
+
+def new_password() -> str:
+    while True:
+        pw = ask("New password: ")
+        problem = password_problem(pw)
+        if problem:
+            print(problem, "Try again.\n")
+        elif pw != ask("Same password again: "):
+            print("The two passwords are not the same. Try again.\n")
+        else:
+            return pw
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--email", required=True)
     ap.add_argument("--new-email")
+    ap.add_argument("--yes", action="store_true", help="move the other account that uses the new email without asking")
     a = ap.parse_args()
     move = a.new_email and holder(get_db(), a.new_email)
     if move:
@@ -71,15 +112,10 @@ if __name__ == "__main__":
             sys.exit("The new email is used by another account. Nothing changed.")
         print(f"{a.new_email} is already used by the {move['role']} account of {move['fullName']}.")
         print(f"That account can move to {second_address(a.new_email)}. Mail to it still arrives in the same Gmail inbox, and its password stays the same.")
-        if input("Move it and give the address to the Super Admin? Type yes: ").strip().lower() != "yes":
+        if not a.yes and input("Move it and give the address to the Super Admin? Type yes: ").strip().lower() != "yes":
             sys.exit("Nothing changed.")
-    print(f"Database: {settings.mongodb_db}. The password stays invisible while you type it.")
-    pw = getpass.getpass("New password: ")
-    if pw != getpass.getpass("Repeat the password: "):
-        sys.exit("The passwords do not match. Nothing changed.")
-    problem = password_problem(pw)
-    if problem:
-        sys.exit(f"{problem} Nothing changed.")
+    print(f"Database: {settings.mongodb_db}")
+    pw = new_password()
     try:
         if move:
             print("The other account now logs in with", make_room(get_db(), a.new_email))

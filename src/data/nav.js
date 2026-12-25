@@ -1,4 +1,4 @@
-import { Bot, Bell, LayoutDashboard, BarChart3, Users, Scale, Briefcase, Cpu, Library, FileBarChart, ScrollText, Settings, FolderOpen, MessageSquare, Inbox, UserRound, FileCheck2, CalendarDays, Flag, UserCog, Home, MessageCircle, SearchCheck, FileText, Wallet, Star, UserCheck, Activity, ClipboardCheck } from 'lucide-react'
+import { Bot, Bell, LayoutDashboard, BarChart3, Users, Scale, Briefcase, Cpu, Library, FileBarChart, ScrollText, Settings, FolderOpen, MessageSquare, Inbox, UserRound, FileCheck2, CalendarDays, Flag, UserCog, Home, MessageCircle, SearchCheck, FileText, Wallet, Star, UserCheck, Activity, ClipboardCheck, MessageSquareWarning, Database } from 'lucide-react'
 
 export const PORTALS = {
   user: { label: 'Citizen Portal', role: 'Citizen' },
@@ -21,6 +21,7 @@ export const NAV = {
       { to: 'notifications', label: 'Notifications', icon: Bell, side: false },
       { to: 'appointments', label: 'My Appointments', icon: CalendarDays, side: false },
       { to: 'payments', label: 'Payment History', icon: Wallet, side: false },
+      { to: 'complaints', label: 'Help and complaints', icon: MessageSquareWarning, side: false },
     ] },
   ],
   lawyer: [
@@ -39,6 +40,7 @@ export const NAV = {
       { to: 'calendar', label: 'Calendar', icon: CalendarDays, side: false },
       { to: 'analytics', label: 'Analytics', icon: BarChart3, side: false },
       { to: 'documents', label: 'Documents', icon: FileCheck2, side: false },
+      { to: 'complaints', label: 'Help and complaints', icon: MessageSquareWarning, side: false },
     ] },
   ],
   admin: [
@@ -57,6 +59,9 @@ export const NAV = {
       { to: 'ai-monitoring', label: 'AI Monitoring', icon: Cpu, mod: 'ai', side: false },
       { to: 'knowledge-base', label: 'Legal Knowledge Base', icon: Library, mod: 'kb', side: false },
       { to: 'audit-log', label: 'Audit Log', icon: ScrollText, mod: 'audit', side: false },
+      { to: 'complaints', label: 'Complaints', icon: MessageSquareWarning, mod: 'complaints', side: false },
+      { to: 'documents', label: 'Documents', icon: FileText, mod: 'documents', side: false },
+      { to: 'system', label: 'System', icon: Database, mod: 'admins', side: false },
       { to: 'notifications', label: 'Notifications', icon: Bell, side: false },
     ] },
   ],
@@ -64,7 +69,7 @@ export const NAV = {
 
 // readable names for breadcrumbs and page titles
 export const CRUMBS = {
-  dashboard: 'Dashboard', advisor: 'Ask AI Assistant', cases: 'Cases', lawyers: 'Lawyers', notifications: 'Notifications', settings: 'Settings',
+  dashboard: 'Dashboard', complaints: 'Complaints', system: 'System', advisor: 'Ask AI Assistant', cases: 'Cases', lawyers: 'Lawyers', notifications: 'Notifications', settings: 'Settings',
   laws: 'View Laws', messages: 'Messages', analytics: 'Analytics', users: 'Users', moderation: 'Moderation', 'ai-monitoring': 'AI Monitoring',
   'knowledge-base': 'Legal Knowledge Base', reports: 'Reports', 'audit-log': 'Audit Log', requests: 'Consultation Requests', clients: 'Clients',
   calendar: 'Calendar', profile: 'My Profile', documents: 'Documents', admins: 'Admin Management', appointments: 'Appointments', activity: 'Admin Activity Log', 'lawyer-decisions': 'Lawyer Approvals', earnings: 'Earnings', reviews: 'Reviews',

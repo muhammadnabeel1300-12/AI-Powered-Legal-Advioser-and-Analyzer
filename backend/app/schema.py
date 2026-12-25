@@ -17,6 +17,10 @@ BAR_COUNCILS = ["Pakistan Bar Council", "Islamabad Bar Council", "Punjab Bar Cou
                 "KP Bar Council", "Balochistan Bar Council"]
 LAWYER_STATUS = ["pending", "documents_requested", "approved", "rejected", "suspended"]
 CASE_STATUS = ["submitted", "under_review", "lawyer_assigned", "in_progress", "resolved", "closed"]
+COMPLAINT_KINDS = ["lawyer", "account", "technical", "legal_content", "privacy", "payment", "other"]
+COMPLAINT_STATUS = ["open", "in_progress", "resolved", "closed"]
+DOC_KINDS = ["rent_agreement", "sale_deed", "sale_agreement", "property_agreement", "marriage", "divorce", "family_dispute", "inheritance", "power_of_attorney",
+             "affidavit", "legal_notice", "court_order", "fir", "other"]
 DOC_MIME = ["application/pdf", "image/jpeg", "image/png", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain"]
 APPT_STATUS = ["requested", "confirmed", "completed", "cancelled", "no_show"]
 APPT_MODE = ["online", "in_person", "phone"]
@@ -190,7 +194,30 @@ V["case_documents"] = obj(["ownerId", "fileName", "mimeType", "sizeBytes", "sha2
     "storage": obj(["provider", "key"], {"provider": e(["local", "gridfs", "s3", "azure_blob"]), "key": s(10, 200), "encrypted": opt("bool")}),
     "sharedWith": arr(obj(["conversationId", "userId", "sharedAt"], {"conversationId": t(OID), "userId": t(OID), "sharedAt": t(DATE)}), 50),
     "analysisStatus": e(["none", "pending", "completed", "failed"]),
+    "category": e(DOC_KINDS, nullable=True), "categoryBy": e(["rules", "user"], nullable=True),
     "deletedAt": opt(DATE),
+    **TS,
+})
+
+V["complaints"] = obj(["number", "userId", "userRole", "kind", "subject", "body", "status", "replies", "createdAt", "updatedAt"], {
+    "number": s(5, 20, pattern=r"^CP-[0-9]+$"),
+    "userId": t(OID), "userRole": e(["citizen", "lawyer"]), "lawyerId": opt(OID),
+    "kind": e(COMPLAINT_KINDS), "subject": s(5, 120), "body": s(15, 3000), "status": e(COMPLAINT_STATUS),
+    "replies": arr(obj(["from", "byId", "text", "at"], {"from": e(["user", "admin"]), "byId": t(OID), "text": s(1, 3000), "at": t(DATE)}), 1000),
+    "handledBy": opt(OID), "closedAt": opt(DATE),
+    **TS,
+})
+
+# failures of the server itself, for the System page. No personal data; each record deletes itself after 30 days.
+V["server_errors"] = obj(["requestId", "method", "path", "error", "at", "expiresAt"], {
+    "requestId": s(8, 40), "method": s(3, 10), "path": s(1, 200), "error": s(1, 200), "at": t(DATE), "expiresAt": t(DATE)})
+
+# what the rules found in a document, with its text. Encrypted like the file, and deleted with it.
+V["document_analyses"] = obj(["documentId", "ownerId", "source", "payload", "encrypted", "generator", "createdAt", "updatedAt"], {
+    "documentId": t(OID), "ownerId": t(OID),
+    "source": e(["file", "scan"]),
+    "payload": t("binData"), "encrypted": t("bool"),
+    "generator": t("object"),
     **TS,
 })
 
@@ -386,6 +413,10 @@ IX: dict[str, list[IndexModel]] = {
         IndexModel([("caseId", ASC)], name="case", partialFilterExpression={"caseId": {"$type": "objectId"}}),
         IndexModel([("sharedWith.userId", ASC)], name="shared_with_user"),
     ],
+    "complaints": [IndexModel([("number", ASC)], unique=True, name="uniq_number"), IndexModel([("userId", ASC), ("createdAt", DESC)], name="user_recent"),
+                   IndexModel([("status", ASC), ("createdAt", DESC)], name="status_recent")],
+    "server_errors": [IndexModel([("at", DESC)], name="recent"), IndexModel([("expiresAt", ASC)], expireAfterSeconds=0, name="ttl_expire")],
+    "document_analyses": [IndexModel([("documentId", ASC)], unique=True, name="uniq_document"), IndexModel([("ownerId", ASC)], name="owner")],
     "appointments": [
         IndexModel([("lawyerId", ASC), ("scheduledAt", ASC)], name="lawyer_date"),
         IndexModel([("citizenId", ASC), ("scheduledAt", DESC)], name="citizen_date"),
@@ -462,6 +493,8 @@ PERMISSION_MODULES = {
     "users": ["view", "suspend", "delete"],
     "lawyers": ["view", "verify", "suspend", "delete"],
     "cases": ["view"],
+    "complaints": ["view", "manage"],
+    "documents": ["view"],
     "moderation": ["view", "remove"],
     "kb": ["view", "add", "verify", "retire"],
     "ai": ["view"],

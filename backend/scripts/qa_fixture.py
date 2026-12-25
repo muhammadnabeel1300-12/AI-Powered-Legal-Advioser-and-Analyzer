@@ -51,7 +51,7 @@ def purge():
     plan = [
         ("messages", {"conversationId": {"$in": convs}}), ("conversations", {"_id": {"$in": convs}}),
         ("ai_messages", {"$or": [{"sessionId": {"$in": sessions}}, {"userId": {"$in": users}}]}), ("ai_sessions", {"_id": {"$in": sessions}}),
-        ("legal_analyses", {"userId": {"$in": users}}), ("case_documents", {"ownerId": {"$in": users}}),
+        ("legal_analyses", {"userId": {"$in": users}}), ("document_analyses", {"ownerId": {"$in": users}}), ("complaints", {"userId": {"$in": users}}), ("case_documents", {"ownerId": {"$in": users}}),
         ("cases", {"$or": [{"ownerId": {"$in": users}}, {"lawyerId": {"$in": lawyers}}]}),
         ("appointments", {"$or": [{"citizenId": {"$in": users}}, {"lawyerId": {"$in": lawyers}}]}),
         ("payments", {"$or": [{"payerId": {"$in": users}}, {"payeeLawyerId": {"$in": lawyers}}]}),

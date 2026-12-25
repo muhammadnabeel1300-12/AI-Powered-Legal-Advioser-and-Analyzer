@@ -5,7 +5,7 @@ import { useConsults } from '../../components/consults'
 import { PasswordForm, TwoFactor, NotificationPrefs, lastSignIn } from '../../components/account'
 import { api } from '../../lib/api'
 import { saveBlob, saveDocument } from '../../lib/files'
-import { checkFile, nameError, PK_MOBILE } from '../../lib/validate'
+import { ACCEPT, checkFile, nameError, PK_MOBILE } from '../../lib/validate'
 import { useSession } from '../../components/session'
 import { FileText, Download, Trash2, Send, Camera, Paperclip, Lock, ShieldCheck, BadgeCheck, MapPin, Mail, Phone, CalendarDays, Pencil, Bot, FolderOpen, MessageSquare, Check, Circle, Star } from 'lucide-react'
 import { PageHeader, Btn, Badge, useToast, PageSkeleton, Tabs, Field, Switch, Avatar, Empty, Modal, readPrefs, savePrefs, Pattern } from '../../components/ui'
@@ -51,7 +51,7 @@ export function Messages() {
           {open ? <>
             <div style={{ flex: 1, padding: 18, display: 'grid', gap: 8, alignContent: 'start' }} role="log" aria-live="polite" aria-label={`Conversation with ${c.lawyer.name}`}>{c.thread.map((m, i) => <div key={i} className={`bubble ${m.w === 'U' ? 'me' : ''}`}>{m.file && <button type="button" className="bubble-file" onClick={() => download(m)} title="Download"><FileText size={13} />{m.file}<Lock size={11} aria-label="private" /></button>}{m.t}</div>)}</div>
             <div style={{ padding: 12, borderTop: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'center' }}>
-              <label className="icon-btn" style={{ cursor: 'pointer' }} title="Share a document privately with this lawyer" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Share a document with {c.lawyer.name}</span><input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={e => { share(e.target.files[0]); e.target.value = '' }} /></label>
+              <label className="icon-btn" style={{ cursor: 'pointer' }} title="Share a document privately with this lawyer" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Share a document with {c.lawyer.name}</span><input type="file" hidden accept={ACCEPT} onChange={e => { share(e.target.files[0]); e.target.value = '' }} /></label>
               <input className="input" placeholder="Write a message…" value={t} maxLength={1000} onChange={e => setT(e.target.value)} onKeyDown={e => e.key === 'Enter' && post()} aria-label={`Message to ${c.lawyer.name}`} /><Btn variant="primary" icon={Send} disabled={!t.trim()} onClick={post}>Send</Btn></div></>
           : <div className="locked">
               <Lock size={28} color="var(--gold)" />

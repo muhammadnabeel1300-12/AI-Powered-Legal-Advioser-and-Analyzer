@@ -188,5 +188,6 @@ def send_message(conv_id: str, body: MessageIn, user: dict = Depends(current_use
     cat = "documents" if attachments else ("lawyer_responses" if user["role"] == "lawyer" else "requests")
     notify(db, other, cat, f"New message from {user['fullName']}", (body.body or "Shared a document privately")[:140], link)
     if attachments:
-        audit(db, user, "document.share", "document", "conversation", conv["_id"], {"documents": [str(a["documentId"]) for a in attachments]})
+        for a in attachments:
+            audit(db, user, "document.share", "document", "document", a["documentId"], {"conversationId": str(conv["_id"])})
     return out(msg)

@@ -8,8 +8,9 @@ export const pwError = p => !p ? 'Enter a password.' : p.length < 8 ? 'Use at le
 
 export const MAX_MB = 4      // the online host accepts requests up to 4.5 MB
 // null when the file can be uploaded, otherwise the reason (same formats and size as the server)
-export function checkFile(f) {
-  if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) return `“${f.name}” is not supported. Upload a PDF, JPG or PNG file.`
+export const ACCEPT = '.pdf,.doc,.docx,.txt,.jpg,.jpeg,.png'
+export function checkFile(f, scansOnly) {      // scansOnly: licence papers must be a PDF or a picture
+  if (scansOnly ? !/\.(pdf|jpe?g|png)$/i.test(f.name) : !/\.(pdf|docx?|txt|jpe?g|png)$/i.test(f.name)) return `“${f.name}” is not supported. Upload a PDF, ${scansOnly ? '' : 'Word, TXT, '}JPG or PNG file.`
   if (f.size > MAX_MB * 1048576) return `“${f.name}” is larger than ${MAX_MB} MB. Compress it or upload fewer pages.`
   return null
 }

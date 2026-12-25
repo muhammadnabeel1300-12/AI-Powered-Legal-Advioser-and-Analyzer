@@ -29,9 +29,9 @@ function useOutside(ref, cb) {
   }, [ref, cb])
 }
 
-// "Need help?" card at the bottom of every sidebar (reference design): citizens go to the AI assistant, others open Help
-const HELP_CARD = { user: ['Need Help?', 'Chat with our AI Agent'], lawyer: ['Need Support?', 'Contact Admin'] }
-function Sidebar({ open, close, portal, openHelp }) {
+// "Need help?" card at the bottom of every sidebar (reference design): citizens go to the AI assistant, lawyers write to the administrators
+const HELP_CARD = { user: ['Need Help?', 'Chat with our AI Agent'], lawyer: ['Need Support?', 'Contact Admin', '/lawyer/complaints'] }
+function Sidebar({ open, close, portal }) {
   const { can } = useAdmin()
   const navigate = useNavigate(); const signOut = useSignOut()
   const [logout, setLogout] = useState(false)
@@ -52,7 +52,7 @@ function Sidebar({ open, close, portal, openHelp }) {
       </Modal>
     </div></aside>
   )
-  const [t, d] = HELP_CARD[portal]
+  const [t, d, to = '/user/advisor'] = HELP_CARD[portal]
   const inner = <><span className="sb-help-ic"><Headset size={22} aria-hidden="true" /></span><b>{t}</b><small>{d}</small></>
   return (
     <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Main menu"><div className="sb-panel">
@@ -64,9 +64,7 @@ function Sidebar({ open, close, portal, openHelp }) {
           </NavLink>
         ))}
       </nav>
-      {portal === 'user'
-        ? <Link to="/user/advisor" className="sb-help" onClick={close}>{inner}</Link>
-        : <button type="button" className="sb-help" onClick={() => { close(); openHelp() }}>{inner}</button>}
+      <Link to={to} className="sb-help" onClick={close}>{inner}</Link>
     </div></aside>
   )
 }
@@ -160,11 +158,12 @@ function Topbar({ openMobile, openCmd, openHelp, mobileOpen, portal }) {
   )
 }
 
+const crumb = p => /^[a-f0-9]{24}$/.test(p) ? 'Details' : decodeURIComponent(p)      // a database id says nothing to a person
 function Crumbs({ portal }) {
   const loc = useLocation(); const names = portal === 'user' ? { ...CRUMBS, ...CRUMBS_USER } : CRUMBS
   const parts = loc.pathname.split('/').filter(Boolean).slice(1)
   if (parts.length === 0 || (parts.length === 1 && parts[0] === 'dashboard')) return null
-  const items = [['Home', `/${portal}/dashboard`], ...parts.map((p, i) => [names[p] || decodeURIComponent(p), `/${portal}/` + parts.slice(0, i + 1).join('/')])]
+  const items = [['Home', `/${portal}/dashboard`], ...parts.map((p, i) => [names[p] || crumb(p), `/${portal}/` + parts.slice(0, i + 1).join('/')])]
   return (
     <nav className="crumbs" aria-label="Breadcrumb"><ol>
       {items.map(([t, to], i) => <li key={to}>{i < items.length - 1 ? <><Link to={to}>{t}</Link><ChevronRight size={13} aria-hidden="true" /></> : <span aria-current="page">{t}</span>}</li>)}
@@ -173,7 +172,7 @@ function Crumbs({ portal }) {
 }
 
 // Until an administrator approves the licence, a lawyer can only complete the profile. The server refuses the rest too.
-const OPEN_BEFORE_APPROVAL = ['dashboard', 'profile', 'documents', 'settings', 'notifications']
+const OPEN_BEFORE_APPROVAL = ['complaints', 'dashboard', 'profile', 'documents', 'settings', 'notifications']
 const WAIT = {
   pending: ['Your licence is being checked', 'An administrator is reviewing your application. This page opens as soon as you are approved.'],
   documents_requested: ['More documents are needed', 'An administrator asked for more documents. Read the message in Notifications, then upload them.'],
@@ -233,7 +232,7 @@ function PortalShell({ portal }) {
   useEffect(() => { document.documentElement.dataset.portal = portal; document.documentElement.dataset.theme = 'light' }, [portal])
   useLayoutEffect(() => {   // default title for every page; pages with a PageHeader replace it with their own heading
     const segs = loc.pathname.split('/').filter(Boolean).slice(1); const names = portal === 'user' ? { ...CRUMBS, ...CRUMBS_USER } : CRUMBS
-    const label = segs.length > 1 ? `${decodeURIComponent(segs[segs.length - 1])} · ${names[segs[0]] || segs[0]}` : (names[segs[0]] || 'Dashboard')
+    const label = segs.length > 1 ? `${crumb(segs[segs.length - 1])} · ${names[segs[0]] || segs[0]}` : (names[segs[0]] || 'Dashboard')
     document.title = `${label} · AI Legal Advisor and Analyzer`
   }, [loc.pathname])
   useEffect(() => {
@@ -257,16 +256,15 @@ function PortalShell({ portal }) {
       <Topbar portal={portal} openMobile={() => setMobile(true)} mobileOpen={mobile} openCmd={() => setCmd(true)} openHelp={() => setHelp(true)} />
       <div className="app-body">
         {mobile && <div className="drawer-ov" style={{ zIndex: 25 }} onClick={() => setMobile(false)} />}
-        <Sidebar portal={portal} open={mobile} close={() => setMobile(false)} openHelp={() => setHelp(true)} />
+        <Sidebar portal={portal} open={mobile} close={() => setMobile(false)} />
         <main className="content" id="main" tabIndex={-1}>
           <Crumbs portal={portal} />
           {me?.mustChangePassword && <div className="callout" role="status" style={{ marginBottom: 16 }}><ShieldCheck size={16} aria-hidden="true" /><span>You are using a starting password. <Link to={`/${portal}/settings?tab=Security`}>Choose your own password now</Link> under Settings, Security.</span></div>}
-          <AnimatePresence mode="wait">
-            <motion.div key={loc.pathname} className="page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}>
-              <Guarded portal={portal} />
-            </motion.div>
-          </AnimatePresence>
-          <footer className="app-foot"><ShieldCheck size={14} aria-hidden="true" />Legal information only. It does not replace advice from a qualified lawyer. Your data is stored securely on the server.</footer>
+          {/* no exit animation: the old frame would show the new page too, so it would load twice and lose what was typed */}
+          <motion.div key={loc.pathname} className="page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .2 }}>
+            <Guarded portal={portal} />
+          </motion.div>
+          <footer className="app-foot"><ShieldCheck size={14} aria-hidden="true" />Legal information only. It does not replace advice from a qualified lawyer. Your data is stored securely on the server.{portal !== 'admin' && <> <Link to={`/${portal}/complaints`}>Report a problem</Link></>}</footer>
         </main>
       </div>
       </div>

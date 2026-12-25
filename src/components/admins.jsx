@@ -10,6 +10,8 @@ export const MODULES = [
   { key: 'users', label: 'User Management', actions: ['view', 'suspend', 'delete'] },
   { key: 'lawyers', label: 'Lawyer Management', actions: ['view', 'verify', 'suspend', 'delete'] },
   { key: 'cases', label: 'Case Management', actions: ['view'] },
+  { key: 'complaints', label: 'Complaints', actions: ['view', 'manage'] },
+  { key: 'documents', label: 'Document Overview', actions: ['view'] },
   { key: 'moderation', label: 'Moderation', actions: ['view', 'remove'] },
   { key: 'kb', label: 'Legal Knowledge Base', actions: ['view', 'add', 'verify', 'retire'] },
   { key: 'ai', label: 'AI Monitoring', actions: ['view'] },
@@ -17,11 +19,11 @@ export const MODULES = [
   { key: 'audit', label: 'Audit Log', actions: ['view'] },
   { key: 'settings', label: 'Platform Settings', actions: ['edit'] },
 ]
-export const ACTION_LABEL = { view: 'View', suspend: 'Suspend / activate', delete: 'Delete', verify: 'Verify', remove: 'Remove content', add: 'Add source', retire: 'Retire source', export: 'Export', edit: 'Change platform settings' }
+export const ACTION_LABEL = { view: 'View', manage: 'Answer and close', suspend: 'Suspend / activate', delete: 'Delete', verify: 'Verify', remove: 'Remove content', add: 'Add source', retire: 'Retire source', export: 'Export', edit: 'Change platform settings' }
 
 // page segment → module. Pages not listed (dashboard, notifications, settings) are open to every admin;
 // in Settings only the Platform tab needs the 'settings' permission.
-export const ROUTE_MODULE = { users: 'users', lawyers: 'lawyers', cases: 'cases', moderation: 'moderation', 'knowledge-base': 'kb', 'ai-monitoring': 'ai', analytics: 'reports', reports: 'reports', 'audit-log': 'audit', admins: 'admins', activity: 'admins', 'lawyer-decisions': 'admins' }
+export const ROUTE_MODULE = { users: 'users', lawyers: 'lawyers', cases: 'cases', moderation: 'moderation', 'knowledge-base': 'kb', 'ai-monitoring': 'ai', analytics: 'reports', reports: 'reports', 'audit-log': 'audit', complaints: 'complaints', documents: 'documents', system: 'admins', admins: 'admins', activity: 'admins', 'lawyer-decisions': 'admins' }
 
 const Ctx = createContext(null)
 /* The server enforces every permission; these checks only hide and disable controls. */

@@ -72,6 +72,7 @@ def export_me(user: dict = Depends(current_user), db: Database = Depends(get_db)
         "appointments": list(db.appointments.find(mine)),
         "payments": list(db.payments.find({"payeeLawyerId": lp["_id"]} if lp else {"payerId": uid})),
         "aiConversations": list(db.ai_sessions.find({"userId": uid})), "aiMessages": list(db.ai_messages.find({"userId": uid}, {"display": 0})),
+        "complaints": list(db.complaints.find({"userId": uid}, {"handledBy": 0, "replies.byId": 0})),
         "notifications": list(db.notifications.find({"recipientId": uid})),
     })
 

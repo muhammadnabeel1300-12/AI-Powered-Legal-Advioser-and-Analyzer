@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { FileText, Lock, Paperclip, Send, FolderOpen, ShieldCheck, Search } from 'lucide-react'
 import { PageHeader, Btn, Badge, Avatar, Empty, useToast, PageSkeleton } from '../../components/ui'
 import { useConsults } from '../../components/consults'
-import { checkFile } from '../../lib/validate'
+import { ACCEPT, checkFile } from '../../lib/validate'
 import { saveDocument } from '../../lib/files'
 
 /* Private chats with clients. A chat exists only for an accepted consultation request. */
@@ -48,7 +48,7 @@ export function LawyerMessages() {
             <div ref={end} />
           </div>
           <div style={{ padding: 12, borderTop: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'center' }}>
-            <label className="icon-btn" style={{ cursor: 'pointer' }} title="Share a document privately with this client" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Share a document with {c.client}</span><input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={e => { share(e.target.files[0]); e.target.value = '' }} /></label>
+            <label className="icon-btn" style={{ cursor: 'pointer' }} title="Share a document privately with this client" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Share a document with {c.client}</span><input type="file" hidden accept={ACCEPT} onChange={e => { share(e.target.files[0]); e.target.value = '' }} /></label>
             <input className="input" placeholder={`Write to ${c.client}…`} value={t} maxLength={1000} onChange={e => setT(e.target.value)} onKeyDown={e => e.key === 'Enter' && post()} aria-label={`Message to ${c.client}`} />
             <Btn variant="primary" icon={Send} disabled={!t.trim()} onClick={post}>Send</Btn>
           </div>

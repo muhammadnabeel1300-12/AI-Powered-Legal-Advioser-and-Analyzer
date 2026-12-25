@@ -4,7 +4,6 @@ POST /ask finds the sections of verified laws that match a question and returns 
 (services/law_search.py). It is a word search: no language model writes the answer. A stored assistant turn is marked
 "law-search" only when every section it cites exists in a verified law; anything else stays "client-prototype".
 """
-import io
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,7 +16,7 @@ from ..utils import Page, found, now, oid, out, paged
 from ..config import settings
 from ..security import take
 from ..services import explain as explainer
-from ..services import law_search, storage
+from ..services import doc_reader, law_search, storage
 from ..services.activity import audit
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -159,26 +158,12 @@ def explain(body: ExplainIn, user: dict = Depends(citizen), db: Database = Depen
 
 @router.post("/match-document")
 def match_document(body: MatchIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
-    """Reads the text layer of the citizen's own PDF and finds the sections on the same subject. The text is not stored."""
-    from pypdf import PdfReader      # loaded only when needed: it slows the start of the server
+    """Reads the citizen's own document (PDF, Word or text) and finds the sections on the same subject. The text is not stored."""
     doc = found(db.case_documents.find_one({"_id": oid(body.documentId, "Document"), "ownerId": user["_id"], "deletedAt": None}), "Document")
     sid = _session(db, user, body.sessionId)["_id"] if body.sessionId else None
-    text = ""
     method = "ocr" if body.ocrText else "text_layer"
-    if body.ocrText:
-        text = body.ocrText
-    elif doc["mimeType"] == "application/pdf":
-        try:
-            for page in PdfReader(io.BytesIO(storage.read(doc["storage"]))).pages[:40]:
-                text += (page.extract_text() or "") + "\n"
-                if len(text) > 60_000:
-                    break
-        except HTTPException:
-            raise
-        except Exception:      # a damaged or locked PDF is treated like a file without text
-            text = ""
-    readable = len(re.findall(r"[A-Za-z]{3,}", text)) >= 25
-    if not readable:
+    text = body.ocrText or "\n".join(p["text"] for p in doc_reader.pages(storage.read(doc["storage"]) or b"", doc["mimeType"]))
+    if len(re.findall(r"[A-Za-z]{3,}", text)) < 25:
         return {"status": "no_text", "area": None, "sections": [], "steps": [], "words": 0}
     res = law_search.search(db, text[:60_000], body.place or law_search.place_in(text), document=True)
     secs = res["sections"]

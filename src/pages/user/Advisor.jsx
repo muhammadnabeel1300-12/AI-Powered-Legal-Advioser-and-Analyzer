@@ -4,7 +4,7 @@ import { ArrowRight, Bot, MessageCircle, BadgeCheck, MapPin, Star, Plus, Papercl
 import { RobotArt } from '../../components/Art'
 import { Btn, Badge, useToast, Logo, Drawer, Confirm } from '../../components/ui'
 import { useNavigate } from 'react-router-dom'
-import { checkFile } from '../../lib/validate'
+import { ACCEPT, checkFile } from '../../lib/validate'
 import { ConsultFlow, ReqBtn } from './Lawyers'
 import { useLawyers } from '../../components/directory'
 import { api } from '../../lib/api'
@@ -357,7 +357,7 @@ export default function Advisor() {
         <div className="composer">
           {file && <div className="badge info" style={{ marginBottom: 8 }}><FileText size={12} />{file}<button onClick={() => setFile(null)} aria-label="Remove attachment"><X size={12} /></button></div>}
           <div className="comp-box">
-            <label className="icon-btn" style={{ cursor: 'pointer' }} title="Attach a document to find sections on the same subject" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Attach a document</span><input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={e => { const fl = e.target.files[0]; e.target.value = ''; if (!fl) return; const er = checkFile(fl); er ? toast(er, 'error') : (fileRef.current = fl, setFile(fl.name)) }} /></label>
+            <label className="icon-btn" style={{ cursor: 'pointer' }} title="Attach a document to find sections on the same subject" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Attach a document</span><input type="file" hidden accept={ACCEPT} onChange={e => { const fl = e.target.files[0]; e.target.value = ''; if (!fl) return; const er = checkFile(fl); er ? toast(er, 'error') : (fileRef.current = fl, setFile(fl.name)) }} /></label>
             <textarea rows={1} maxLength={2000} value={text} placeholder={file ? 'Add a note about this document (optional)…' : phase === 'place' ? 'Type your province or city…' : 'Describe your problem…'} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} aria-label="Message" />
             <button type="button" className="send-round" onClick={() => send(text)} disabled={(!text.trim() && !file) || phase === 'typing'} aria-label="Send"><ArrowRight size={20} /></button>
           </div>

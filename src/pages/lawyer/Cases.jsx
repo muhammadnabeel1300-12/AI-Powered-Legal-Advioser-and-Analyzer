@@ -4,7 +4,7 @@ import { ArrowLeft, FileText, Upload, StickyNote, History, Plus, ShieldCheck } f
 import { PageHeader, Tabs, useTable, SearchBox, Th, Pager, Status, Badge, Btn, useToast, Avatar, Drawer, Confirm, PageSkeleton, Empty } from '../../components/ui'
 import { CASE_STAGES, STAGE_KEY } from '../../data/constants'
 import { useConsults } from '../../components/consults'
-import { checkFile } from '../../lib/validate'
+import { ACCEPT, checkFile } from '../../lib/validate'
 import { saveDocument } from '../../lib/files'
 import { useCases, caseFromApi } from '../user/Cases'
 import { api, ago, statusLabel } from '../../lib/api'
@@ -68,7 +68,7 @@ export function LCaseDetail() {
           <div className="card"><div className="callout gold" style={{ marginBottom: 14 }}><ShieldCheck size={16} color="var(--gold)" /><span>Read-only access to items the client consented to share. Access ends if the client stops sharing.</span></div>
             <h3>Case description</h3><p className="sub" style={{ lineHeight: 1.75, margin: '6px 0 14px' }}>{c.facts || 'The client has not added a description.'}</p>
             <dl className="kv"><dt>Client</dt><dd>{c.user}</dd><dt>Category</dt><dd>{c.cat}</dd>{c.topic && <><dt>Topic</dt><dd>{c.topic}</dd></>}<dt>Opened</dt><dd>{c.date}</dd></dl></div>
-          <div className="card"><div className="card-head"><h3>Documents</h3>{chat && <label className="btn ghost sm" aria-busy={busy}><Upload size={14} />{busy ? 'Uploading…' : 'Share a file'}<input type="file" hidden disabled={busy} accept=".pdf,.jpg,.jpeg,.png" onChange={e => { upload(e.target.files[0]); e.target.value = '' }} /></label>}</div>
+          <div className="card"><div className="card-head"><h3>Documents</h3>{chat && <label className="btn ghost sm" aria-busy={busy}><Upload size={14} />{busy ? 'Uploading…' : 'Share a file'}<input type="file" hidden disabled={busy} accept={ACCEPT} onChange={e => { upload(e.target.files[0]); e.target.value = '' }} /></label>}</div>
             {docs.length === 0 && <p className="muted" style={{ fontSize: 13 }}>No documents have been shared in the private chat yet.</p>}
             {docs.map((d, i) => <div className="list-row" key={i}><span className="ico"><FileText size={16} /></span><div className="grow"><b>{d.file}</b><span className="s">{d.w === 'L' ? 'Shared by you' : `Shared by ${c.user}`}</span></div><Btn size="sm" onClick={async () => { try { await saveDocument(d.docId, d.file) } catch (e) { toast(e.message, 'error') } }}>Download</Btn></div>)}</div>
           <div className="card"><h3 style={{ marginBottom: 10 }}>Case notes</h3>

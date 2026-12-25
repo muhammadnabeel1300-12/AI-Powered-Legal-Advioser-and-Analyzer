@@ -35,6 +35,11 @@ const Calendar = lazy(() => import('./pages/lawyer/Other').then(m => ({ default:
 const Appointments = lazy(() => import('./pages/lawyer/Practice').then(m => ({ default: m.Appointments })))
 const Earnings = lazy(() => import('./pages/lawyer/Practice').then(m => ({ default: m.Earnings })))
 const Reviews = lazy(() => import('./pages/lawyer/Practice').then(m => ({ default: m.Reviews })))
+const Complaints = lazy(() => import('./pages/shared/Complaints').then(m => ({ default: m.Complaints })))
+const AdminComplaints = lazy(() => import('./pages/admin/Operations').then(m => ({ default: m.AdminComplaints })))
+const AdminDocuments = lazy(() => import('./pages/admin/Operations').then(m => ({ default: m.AdminDocuments })))
+const AdminSystem = lazy(() => import('./pages/admin/Operations').then(m => ({ default: m.AdminSystem })))
+const DocumentView = lazy(() => import('./pages/shared/DocumentView').then(m => ({ default: m.DocumentView })))
 const MyDocuments = lazy(() => import('./pages/user/Documents').then(m => ({ default: m.MyDocuments })))
 const LawyerSettings = lazy(() => import('./pages/lawyer/Other').then(m => ({ default: m.LawyerSettings })))
 const UserDashboard = lazy(() => import('./pages/user/Dashboard'))
@@ -81,6 +86,9 @@ export default function App() {
         <Route path="knowledge-base" element={<KnowledgeBase />} />
         <Route path="reports" element={<Reports />} />
         <Route path="audit-log" element={<AuditLog />} />
+        <Route path="complaints" element={<AdminComplaints />} />
+        <Route path="documents" element={<AdminDocuments />} />
+        <Route path="system" element={<AdminSystem />} />
         <Route path="settings" element={<AdminSettings />} />
         <Route path="notifications" element={<Notifications portal="admin" />} />
         <Route path="*" element={<NotFound />} />
@@ -95,6 +103,8 @@ export default function App() {
         <Route path="requests" element={<Requests />} />
         <Route path="profile" element={<LawyerProfile />} />
         <Route path="documents" element={<LawyerDocuments />} />
+        <Route path="documents/:id" element={<DocumentView />} />
+        <Route path="complaints" element={<Complaints />} />
         <Route path="calendar" element={<Calendar />} />
         <Route path="appointments" element={<Appointments />} />
         <Route path="earnings" element={<Earnings />} />
@@ -115,10 +125,12 @@ export default function App() {
         <Route path="cases/:id" element={<MyCaseDetail />} />
         <Route path="messages" element={<Messages />} />
         <Route path="documents" element={<MyDocuments />} />
+        <Route path="documents/:id" element={<DocumentView />} />
         <Route path="appointments" element={<UserAppointments />} />
         <Route path="payments" element={<UserPayments />} />
         <Route path="settings" element={<UserSettings />} />
         <Route path="notifications" element={<Notifications portal="user" />} />
+        <Route path="complaints" element={<Complaints />} />
         <Route path="laws" element={<Laws />} />
         <Route path="*" element={<NotFound />} />
       </Route>

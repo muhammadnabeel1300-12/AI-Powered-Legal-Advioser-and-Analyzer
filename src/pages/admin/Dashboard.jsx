@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Users, Gavel, UserRound, Folder, Library, Cpu, Flag, ScrollText, BarChart3, Bell, ArrowRight } from 'lucide-react'
+import { Users, Gavel, UserRound, Folder, Library, Cpu, Flag, ScrollText, BarChart3, Bell, ArrowRight, MessageSquareWarning, FileText, Database } from 'lucide-react'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { ChartTip, useLoading, PageSkeleton } from '../../components/ui'
 import { useAdmin } from '../../components/admins'
@@ -9,6 +9,7 @@ import { useOverview } from '../../components/overview'
 const TOOLS = [
   { to: 'knowledge-base', mod: 'kb', icon: Library, l: 'Legal Knowledge Base' }, { to: 'ai-monitoring', mod: 'ai', icon: Cpu, l: 'AI Monitoring' },
   { to: 'moderation', mod: 'moderation', icon: Flag, l: 'Moderation' }, { to: 'audit-log', mod: 'audit', icon: ScrollText, l: 'Audit Log' },
+  { to: 'complaints', mod: 'complaints', icon: MessageSquareWarning, l: 'Complaints' }, { to: 'documents', mod: 'documents', icon: FileText, l: 'Documents' }, { to: 'system', mod: 'admins', icon: Database, l: 'System' },
   { to: 'analytics', mod: 'reports', icon: BarChart3, l: 'Analytics' }, { to: 'notifications', icon: Bell, l: 'Notifications' },
 ]
 

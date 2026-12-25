@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { useSession } from '../../components/session'
 import { PasswordForm, TwoFactor, NotificationPrefs, lastSignIn } from '../../components/account'
 import { api } from '../../lib/api'
 import { saveDocument } from '../../lib/files'
-import { checkFile, nameError, PK_MOBILE } from '../../lib/validate'
+import { ACCEPT, checkFile, nameError, PK_MOBILE } from '../../lib/validate'
 import { apptFromApi } from './Practice'
 import { FileText, Upload, ChevronLeft, ChevronRight, Trash2, Download, ShieldCheck } from 'lucide-react'
 import { PageHeader, Btn, Tabs, useToast, Switch, Field, Confirm, Empty, PageSkeleton } from '../../components/ui'
@@ -16,18 +17,19 @@ export function LawyerDocuments() {
   useEffect(() => { load() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   const { user, reload } = useSession(); const st = user.lawyer?.verificationStatus
   // while the application is open the file is attached to it, so an administrator sees it
-  const upload = async f => { if (!f) return; const er = checkFile(f); if (er) return toast(er, 'error'); const open = st !== 'approved' && st !== 'suspended'
+  const open = st !== 'approved' && st !== 'suspended'
+  const upload = async f => { if (!f) return; const er = checkFile(f, open); if (er) return toast(er, 'error')
     try { const d = await api.upload('/documents', f, { purpose: open ? 'verification' : 'personal' }); if (open) { await api.post('/lawyers/me/verification', { documents: [{ kind: 'other', documentId: d.id }] }); await reload() } toast(open ? 'Uploaded and sent for verification' : 'Uploaded'); load() } catch (e) { toast(e.message, 'error') } }
   const download = async d => { try { await saveDocument(d.id, d.fileName) } catch (e) { toast(e.message, 'error') } }
   if (!rows) return <PageSkeleton />
   return (
     <>
       <PageHeader eyebrow="Identity" title="Documents" desc="Credentials used for verification and files you have uploaded.">
-        <label className="btn primary"><Upload size={16} />Upload<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png" onChange={e => { upload(e.target.files[0]); e.target.value = '' }} /></label>
+        <label className="btn primary"><Upload size={16} />Upload<input type="file" hidden accept={open ? '.pdf,.jpg,.jpeg,.png' : ACCEPT} onChange={e => { upload(e.target.files[0]); e.target.value = '' }} /></label>
       </PageHeader>
       {rows.length === 0 ? <div className="card"><Empty kind="doc" title="No documents yet" text="Upload your licence and certificates so an administrator can verify you." /></div> :
         <div className="grid g2">{rows.map(d => <div className="card hover tight" key={d.id} style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-          <span className="ico gold" style={{ width: 44, height: 44 }}><FileText size={19} /></span><div style={{ flex: 1, minWidth: 0 }}><b>{d.fileName}</b><div className="muted" style={{ fontSize: 12.5 }}>{PURPOSE[d.purpose] || d.purpose} · {new Date(d.createdAt).toLocaleDateString('en-GB')}</div></div>
+          <span className="ico gold" style={{ width: 44, height: 44 }}><FileText size={19} /></span><div style={{ flex: 1, minWidth: 0 }}><Link to={d.id} style={{ fontWeight: 700 }}>{d.fileName}</Link><div className="muted" style={{ fontSize: 12.5 }}>{PURPOSE[d.purpose] || d.purpose} · {new Date(d.createdAt).toLocaleDateString('en-GB')}</div></div>
           <div className="row-actions"><button className="ra" aria-label={`Download ${d.fileName}`} onClick={() => download(d)}><Download size={16} /></button><button className="ra danger" aria-label={`Delete ${d.fileName}`} onClick={() => setDel(d)}><Trash2 size={16} /></button></div></div>)}</div>}
       <Confirm open={!!del} onClose={() => setDel(null)} danger title="Delete document?" body={`${del?.fileName} will be removed.`} confirmLabel="Delete" onConfirm={async () => { try { await api.del(`/documents/${del.id}`); toast('Deleted', 'error'); load() } catch (e) { toast(e.message, 'error') } }} />
     </>
