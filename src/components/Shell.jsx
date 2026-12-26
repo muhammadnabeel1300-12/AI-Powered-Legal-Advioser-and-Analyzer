@@ -9,7 +9,7 @@ import { NAV, PORTALS, CRUMBS, CRUMBS_USER } from '../data/nav'
 import { Avatar } from './ui'
 import CommandPalette from './CommandPalette'
 import UserAvatar from './UserAvatar'
-import { ConsultProvider } from './consults'
+import { ConsultProvider, WaitingCount } from './consults'
 import { NotifProvider, useNotifs } from './notifs'
 import { AdminProvider, useAdmin, AccessDenied, ROUTE_MODULE } from './admins'
 
@@ -60,7 +60,7 @@ function Sidebar({ open, close, portal }) {
         {items.map(it => (
           <NavLink key={it.to} to={`/${portal}/${it.to}`} onClick={close} className={({ isActive }) => `sb-link ${isActive ? 'active' : ''}`}>
             <it.icon size={20} strokeWidth={2} className="ic" aria-hidden="true" />
-            <span className="txt">{it.label}{it.dot && <i className="sb-dot" aria-hidden="true" />}{it.dot && <span className="sr-only"> (new answers available)</span>}</span>{it.badge && <span className="sb-badge" aria-label={`${it.badge} waiting`}>{it.badge}</span>}
+            <span className="txt">{it.label}{it.dot && <i className="sb-dot" aria-hidden="true" />}{it.dot && <span className="sr-only"> (new answers available)</span>}</span>{it.badge && <span className="sb-badge" aria-label={`${it.badge} waiting`}>{it.badge}</span>}{it.to === 'messages' && <WaitingCount />}
           </NavLink>
         ))}
       </nav>
@@ -117,7 +117,7 @@ function Topbar({ openMobile, openCmd, openHelp, mobileOpen, portal }) {
       <button className="icon-btn mobile-only" onClick={openMobile} aria-label="Open main menu" aria-expanded={mobileOpen}><Menu size={20} /></button>
       <Link to={`${base}/dashboard`} className="tb-brand" title="Go to dashboard"><Logo size={40} strokeWidth={1.6} /><span>AI Legal Advisor<br />and Analyzer</span></Link>
       <div className="spacer" />
-      {portal !== 'admin' && <Link to={`${base}/messages`} className="icon-btn" aria-label="Messages" title="Messages"><MessageSquare size={21} /></Link>}
+      {portal !== 'admin' && <Link to={`${base}/messages`} className="icon-btn" title="Messages"><MessageSquare size={21} aria-hidden="true" /><span className="sr-only">Messages</span><WaitingCount className="tb-count" /></Link>}
       <div style={{ position: 'relative' }}>
         <button className="icon-btn" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} aria-expanded={menu === 'n'} aria-haspopup="true" onClick={() => setMenu(menu === 'n' ? null : 'n')}><Bell size={21} strokeWidth={2} />{unread > 0 && <span className="dot" />}</button>
         <AnimatePresence>

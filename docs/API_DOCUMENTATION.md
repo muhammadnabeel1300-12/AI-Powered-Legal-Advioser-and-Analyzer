@@ -1,6 +1,6 @@
 # API documentation
 
-Made from the code by `tools/make_docs.py`. 129 endpoints. A development server also shows them with forms at `/api/docs` (switched off on the live server).
+Made from the code by `tools/make_docs.py`. 130 endpoints. A development server also shows them with forms at `/api/docs` (switched off on the live server).
 
 ## Rules for all requests
 
@@ -91,7 +91,8 @@ In the tables, `?` marks a field that may be left out.
 |---|---|---|---|
 | `POST /api/conversations` | Citizen | Request consultation | lawyerId, problem, source?, caseId?, sharedItems?, preferredMode?, preferredTime? |
 | `GET /api/conversations` | Logged in | My conversations |  |
-| `GET /api/conversations/{conv_id}` | Logged in | Get conversation |  |
+| `GET /api/conversations/{conv_id}` | Logged in | The conversation with its newest 500 messages. |  |
+| `POST /api/conversations/{conv_id}/read` | Logged in | The person has the chat open: the other one's messages and the notifications about this chat are read. |  |
 | `POST /api/conversations/{conv_id}/accept` | Approved lawyer | Accept |  |
 | `POST /api/conversations/{conv_id}/decline` | Approved lawyer | Decline | reason? |
 | `POST /api/conversations/{conv_id}/cancel` | Citizen | Cancel |  |

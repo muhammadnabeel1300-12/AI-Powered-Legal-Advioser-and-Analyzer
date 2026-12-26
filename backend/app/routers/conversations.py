@@ -38,9 +38,31 @@ def _mine(db: Database, user: dict, conv_id: str) -> dict:
     return found(db.conversations.find_one({"_id": oid(conv_id, "Conversation"), "participants": user["_id"]}), "Conversation")
 
 
+def _citizen_card(conv: dict, u: dict) -> dict:
+    """What the lawyer sees of the citizen. City and contact details only with the citizen's consent, and only while the chat is open."""
+    card = {"memberSince": u.get("createdAt")}
+    consent = conv["consent"]
+    if conv["status"] == "accepted" and "contact_details" in consent["sharedItems"] and not consent.get("revokedAt"):
+        card |= {"city": u.get("city"), "email": u.get("email"), "phone": u.get("phone")}
+    return card
+
+
+def _read_state(db: Database, rows: list[dict], me) -> list[dict]:
+    """unread: messages waiting for this person. seenAt: the newest of this person's own messages that the other one has read."""
+    mine = {"$eq": ["$senderId", me]}
+    read = {"$gt": ["$readAt", None]}
+    state = {x["_id"]: x for x in db.messages.aggregate([
+        {"$match": {"conversationId": {"$in": [r["_id"] for r in rows]}}},
+        {"$group": {"_id": "$conversationId", "unread": {"$sum": {"$cond": [{"$or": [mine, read]}, 0, 1]}},
+                    "seenAt": {"$max": {"$cond": [{"$and": [mine, read]}, "$createdAt", None]}}}}])}
+    for r in rows:
+        r["unread"], r["seenAt"] = state.get(r["_id"], {}).get("unread", 0), state.get(r["_id"], {}).get("seenAt")
+    return rows
+
+
 def _decorate(db: Database, rows: list[dict]) -> list[dict]:
     """Add names (citizen, lawyer) and the lawyer card without copying them into every conversation."""
-    users = {u["_id"]: u for u in db.users.find({"_id": {"$in": list({p for r in rows for p in r["participants"]})}}, {"fullName": 1})}
+    users = {u["_id"]: u for u in db.users.find({"_id": {"$in": list({p for r in rows for p in r["participants"]})}}, {"fullName": 1, "city": 1, "email": 1, "phone": 1, "createdAt": 1})}
     lawyers = {lp["_id"]: lp for lp in db.lawyers.find({"_id": {"$in": [r["lawyerId"] for r in rows]}},
                                                        {"userId": 1, "specialization": 1, "city": 1, "experienceYears": 1, "consultationFee": 1, "ratingAvg": 1, "barCouncil": 1})}
     cases = {c["_id"]: c["caseNumber"] for c in db.cases.find({"_id": {"$in": [r["caseId"] for r in rows if r.get("caseId")]}}, {"caseNumber": 1})}
@@ -50,6 +72,7 @@ def _decorate(db: Database, rows: list[dict]) -> list[dict]:
         r["reviewed"] = r["_id"] in reviewed
         r["caseNumber"] = cases.get(r.get("caseId"))
         r["citizenName"] = users.get(r["citizenId"], {}).get("fullName")
+        r["citizen"] = _citizen_card(r, users.get(r["citizenId"], {}))
         r["lawyer"] = {**lp, "fullName": users.get(lp.get("userId"), {}).get("fullName")}
     return rows
 
@@ -75,7 +98,7 @@ def request_consultation(body: RequestIn, user: dict = Depends(citizen), db: Dat
         doc["_id"] = db.conversations.insert_one(doc).inserted_id
     except DuplicateKeyError:
         raise HTTPException(409, "You already have an open request with this lawyer.")
-    notify(db, lp["userId"], "requests", "New consultation request", f"{user['fullName']}: {body.problem[:120]}", "/lawyer/requests")
+    notify(db, lp["userId"], "requests", "New consultation request", f"{user['fullName']}: {body.problem[:120]}", f"/lawyer/messages?c={doc['_id']}")
     audit(db, user, "conversation.request", "conversation", "conversation", doc["_id"], {"lawyerId": str(lp["_id"])})
     return out(_decorate(db, [doc])[0])
 
@@ -86,15 +109,26 @@ def my_conversations(p: Page = Depends(), status: str | None = None, user: dict 
     if one_of(status, CONV_STATUS):
         q["status"] = status
     rows = list(db.conversations.find(q).sort([("updatedAt", -1), ("_id", 1)]).skip(p.skip).limit(p.limit))
-    return paged(_decorate(db, rows), db.conversations.count_documents(q), p)
+    return paged(_read_state(db, _decorate(db, rows), user["_id"]), db.conversations.count_documents(q), p)
 
 
 @router.get("/{conv_id}")
 def get_conversation(conv_id: str, user: dict = Depends(current_user), db: Database = Depends(get_db)):
-    conv = _decorate(db, [_mine(db, user, conv_id)])[0]
-    msgs = list(db.messages.find({"conversationId": conv["_id"]}).sort("createdAt", 1).limit(500))
-    db.messages.update_many({"conversationId": conv["_id"], "senderId": {"$ne": user["_id"]}, "readAt": None}, {"$set": {"readAt": now()}})
+    """The conversation with its newest 500 messages. Reading it here marks nothing as read: the page says so with /read."""
+    conv = _read_state(db, _decorate(db, [_mine(db, user, conv_id)]), user["_id"])[0]
+    msgs = list(db.messages.find({"conversationId": conv["_id"]}).sort([("createdAt", -1), ("_id", -1)]).limit(500))[::-1]
     return {**out(conv), "messages": out(msgs)}
+
+
+@router.post("/{conv_id}/read")
+def mark_read(conv_id: str, user: dict = Depends(current_user), db: Database = Depends(get_db)):
+    """The person has the chat open: the other one's messages and the notifications about this chat are read."""
+    conv = _mine(db, user, conv_id)
+    t = now()
+    n = db.messages.update_many({"conversationId": conv["_id"], "senderId": {"$ne": user["_id"]}, "readAt": None}, {"$set": {"readAt": t}}).modified_count
+    portal = "user" if user["role"] == "citizen" else "lawyer"
+    db.notifications.update_many({"recipientId": user["_id"], "readAt": None, "link": f"/{portal}/messages?c={conv['_id']}"}, {"$set": {"readAt": t}})
+    return {"read": n}
 
 
 def _transition(db: Database, conv: dict, frm: list[str], to: dict, actor: dict, action: str):
@@ -124,7 +158,7 @@ def accept(conv_id: str, lp: dict = Depends(verified_lawyer), db: Database = Dep
 def decline(conv_id: str, body: ReasonIn, lp: dict = Depends(verified_lawyer), db: Database = Depends(get_db)):
     conv = found(db.conversations.find_one({"_id": oid(conv_id, "Conversation"), "lawyerId": lp["_id"]}), "Conversation")
     _transition(db, conv, ["pending"], {"status": "declined", "declineReason": body.reason}, lp["user"], "conversation.decline")
-    notify(db, conv["citizenId"], "lawyer_responses", f"{lp['user']['fullName']} declined your request", body.reason or "You can ask another verified lawyer.", "/user/lawyers")
+    notify(db, conv["citizenId"], "lawyer_responses", f"{lp['user']['fullName']} declined your request", body.reason or "You can ask another verified lawyer.", f"/user/messages?c={conv['_id']}")
     return {"status": "declined"}
 
 

@@ -2,22 +2,20 @@ import { useState, useRef, useEffect } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import UserAvatar, { savePhoto, readPhoto } from '../../components/UserAvatar'
 import { useConsults } from '../../components/consults'
+import { ChatHead, Inbox, Thread, useInbox } from '../../components/chat'
 import { PasswordForm, TwoFactor, NotificationPrefs, lastSignIn } from '../../components/account'
 import { api } from '../../lib/api'
-import { saveBlob, saveDocument } from '../../lib/files'
-import { ACCEPT, checkFile, nameError, PK_MOBILE } from '../../lib/validate'
+import { saveBlob } from '../../lib/files'
+import { nameError, PK_MOBILE } from '../../lib/validate'
 import { useSession } from '../../components/session'
-import { FileText, Download, Trash2, Send, Camera, Paperclip, Lock, ShieldCheck, BadgeCheck, MapPin, Mail, Phone, CalendarDays, Pencil, Bot, FolderOpen, MessageSquare, Check, Circle, Star } from 'lucide-react'
+import { FileText, Download, Trash2, Camera, Lock, ShieldCheck, BadgeCheck, MapPin, Mail, Phone, CalendarDays, Pencil, Bot, FolderOpen, MessageSquare, Check, Circle, Star } from 'lucide-react'
 import { PageHeader, Btn, Badge, useToast, PageSkeleton, Tabs, Field, Switch, Avatar, Empty, Modal, readPrefs, savePrefs, Pattern } from '../../components/ui'
 
 export function Messages() {
   const { list, loading, send, cancel, review } = useConsults()
-  const [params] = useSearchParams()
   const shown = list.filter(c => c.status !== 'Cancelled')
-  const [sel, setSel] = useState(params.get('c') || shown[0]?.id)
-  const [t, setT] = useState('')
+  const { c, open: show, back, chosen } = useInbox(shown)
   const toast = useToast()
-  const c = shown.find(x => x.id === sel) || shown[0]
   const open = c?.status === 'Accepted'
   const [rate, setRate] = useState(null); const [stars, setStars] = useState(5); const [note, setNote] = useState('')
   const saveReview = async () => { try { await review(rate.id, stars, note.trim() || null); setRate(null) } catch { /* shown */ } }
@@ -31,35 +29,25 @@ export function Messages() {
     } catch (e) { toast(e.message, 'error') }
     setPay(null)
   }
-  const post = async () => { if (!t.trim()) return; const text = t.trim(); setT(''); try { await send(c.id, { t: text }) } catch { setT(text) } }
-  const share = async f => {
-    if (!f) return; const er = checkFile(f); if (er) return toast(er, 'error')
-    try { await send(c.id, { t: 'Shared a document privately', file: f.name, fileObj: f }) } catch { return }
-    toast(`${f.name} shared privately with ${c.lawyer.name}`)
-  }
-  const download = async m => { try { await saveDocument(m.docId, m.file) } catch (e) { toast(e.message, 'error') } }
   return (
     <>
-      <PageHeader eyebrow="Lawyer consultations" title="Messages" desc="Each request you send to a lawyer appears here. Chat and document sharing open once the lawyer accepts." />
-      {loading ? <PageSkeleton /> : shown.length === 0 ? <div className="card"><Empty kind="people" title="No consultations yet" text="Ask the AI assistant to recommend a lawyer, or send a request from Find a Lawyer." action={<Link to="/user/advisor" className="btn primary">Ask AI Assistant</Link>} /></div> :
-      <div className="card msg-shell" style={{ padding: 0, display: 'grid', gridTemplateColumns: 'minmax(230px,300px) 1fr', minHeight: 480, overflow: 'hidden' }}>
-        <div style={{ borderRight: "1px solid var(--line)" }} role="group" aria-label="Consultations">{shown.map(x => <button key={x.id} onClick={() => setSel(x.id)} aria-current={c.id === x.id ? "true" : undefined} className={`hist-item ${c.id === x.id ? 'on' : ''}`} style={{ display: 'flex', gap: 10, alignItems: 'center', borderRadius: 0, padding: 14 }}><Avatar name={x.lawyer.name} size={38} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ color: 'var(--text)', fontSize: 13.5 }}>{x.lawyer.name}</b><small style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>{x.thread.length ? x.thread[x.thread.length - 1].t : x.problem}</small></span><Badge tone={x.status === 'Accepted' ? 'success' : x.status === 'Declined' ? 'danger' : 'warning'}>{x.status}</Badge></button>)}</div>
-        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <div style={{ padding: 14, borderBottom: '1px solid var(--line)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><b>{c.lawyer.name}</b><Badge tone={open ? 'success' : c.status === 'Declined' ? 'danger' : 'warning'}>{open ? 'Accepted' : c.status === 'Declined' ? 'Declined by the lawyer' : c.status === 'Closed' ? 'Closed' : 'Waiting for the lawyer to accept'}</Badge><span className="muted" style={{ fontSize: 12 }}>via {c.source}{c.caseId ? ` · ${c.caseId}` : ''}</span>
-            {open && <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}><Link to="/user/appointments" className="btn ghost sm"><CalendarDays size={14} />Book meeting</Link>{rateBtn}<Btn size="sm" onClick={() => setPay(c)}>Pay fee</Btn></span>}</div>
+      <PageHeader eyebrow="Lawyer consultations" title="Messages" desc="Your requests and private chats with lawyers. A chat is locked until the lawyer accepts." />
+      {loading ? <PageSkeleton /> : shown.length === 0 ? <div className="card"><Empty kind="people" title="No consultations yet" text="Open a lawyer’s profile and send a request. The chat opens here when the lawyer accepts." action={<Link to="/user/lawyers" className="btn primary">Find a lawyer</Link>} /></div> :
+      <div className={`card chat2 ${chosen ? 'has-open' : ''}`}>
+        <Inbox items={shown} sel={c?.id} onOpen={show} nameOf={x => x.lawyer.name} who="lawyers" />
+        {c && <section className="chat2-main" aria-label={`Conversation with ${c.lawyer.name}`}>
+          <ChatHead name={c.lawyer.name} c={c} onBack={back} sub={<><Link to={`/user/lawyers/${c.lawyer.id}`}>View profile</Link>{c.caseId ? ` · ${c.caseId}` : ''}</>}>
+            {open && <><Link to="/user/appointments" className="btn ghost sm"><CalendarDays size={14} />Book meeting</Link>{rateBtn}<Btn size="sm" onClick={() => setPay(c)}>Pay fee</Btn></>}
+          </ChatHead>
           <div className="req-sum"><b>Your request:</b> {c.problem}<div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Shared with consent: {c.shared?.length ? c.shared.join(', ') : 'nothing yet'}</div></div>
-          {open ? <>
-            <div style={{ flex: 1, padding: 18, display: 'grid', gap: 8, alignContent: 'start' }} role="log" aria-live="polite" aria-label={`Conversation with ${c.lawyer.name}`}>{c.thread.map((m, i) => <div key={i} className={`bubble ${m.w === 'U' ? 'me' : ''}`}>{m.file && <button type="button" className="bubble-file" onClick={() => download(m)} title="Download"><FileText size={13} />{m.file}<Lock size={11} aria-label="private" /></button>}{m.t}</div>)}</div>
-            <div style={{ padding: 12, borderTop: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'center' }}>
-              <label className="icon-btn" style={{ cursor: 'pointer' }} title="Share a document privately with this lawyer" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.querySelector('input').click())}><Paperclip size={18} /><span className="sr-only">Share a document with {c.lawyer.name}</span><input type="file" hidden accept={ACCEPT} onChange={e => { share(e.target.files[0]); e.target.value = '' }} /></label>
-              <input className="input" placeholder="Write a message…" value={t} maxLength={1000} onChange={e => setT(e.target.value)} onKeyDown={e => e.key === 'Enter' && post()} aria-label={`Message to ${c.lawyer.name}`} /><Btn variant="primary" icon={Send} disabled={!t.trim()} onClick={post}>Send</Btn></div></>
+          {open || (c.status === 'Closed' && c.thread.length > 0) ? <Thread key={c.id} c={c} name={c.lawyer.name} onSend={(t, f) => send(c.id, { t, fileObj: f })} />
           : <div className="locked">
-              <Lock size={28} color="var(--gold)" />
-              <h3>{c.status === 'Declined' ? `${c.lawyer.name} declined this request` : c.status === 'Closed' ? 'This consultation is closed' : `Chat opens after ${c.lawyer.name} accepts`}</h3>
-              <p className="muted">{c.status === 'Declined' ? (c.reason || 'You can ask another verified lawyer.') : c.status === 'Closed' ? 'You can send a new request from Find a Lawyer.' : 'The lawyer can see only your request and the items you agreed to share. You can send messages and share documents here once the request is accepted.'}</p>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{c.status === 'Pending' && <Btn onClick={async () => { try { await cancel(c.id); toast('Request cancelled', 'info') } catch { /* shown */ } }}>Cancel request</Btn>}{rateBtn}</div>
+              <Lock size={28} color="var(--gold)" aria-hidden="true" />
+              <h3>{c.status === 'Declined' ? `${c.lawyer.name} rejected this request` : c.status === 'Closed' ? 'This consultation is closed' : `Chat opens after ${c.lawyer.name} accepts`}</h3>
+              <p className="muted">{c.status === 'Declined' ? (c.reason || 'You can ask another verified lawyer.') : c.status === 'Closed' ? 'You can send a new request from Find a Lawyer.' : 'Waiting for the lawyer to accept. The lawyer can see only your request and the items you agreed to share.'}</p>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{c.status === 'Pending' && <Btn onClick={async () => { try { await cancel(c.id); toast('Request cancelled', 'info') } catch { /* shown */ } }}>Cancel request</Btn>}{c.status === 'Declined' && <Link to="/user/lawyers" className="btn primary">Find another lawyer</Link>}{rateBtn}</div>
             </div>}
-        </div>
+        </section>}
       </div>}
       <Modal open={!!rate} onClose={() => setRate(null)} label="Rate this lawyer">
         {rate && <><h3>Rate {rate.lawyer.name}</h3>

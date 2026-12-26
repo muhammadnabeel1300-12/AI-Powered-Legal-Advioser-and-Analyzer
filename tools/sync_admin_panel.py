@@ -22,8 +22,9 @@ imp=re.match(r"import \{([^}]*)\} from 'lucide-react'",n); body=n[imp.end():]; k
 wr('src/data/nav.js',"import { "+', '.join(keep)+" } from 'lucide-react'"+body)
 # frame
 s=rd('src/components/Shell.jsx')
-s=sub(s,("import { ConsultProvider } from './consults'\n",''),("import { NAV, PORTALS, CRUMBS, CRUMBS_USER }","import { NAV, PORTALS, CRUMBS }"),
+s=sub(s,("import { ConsultProvider, WaitingCount } from './consults'\n",''),("import { NAV, PORTALS, CRUMBS, CRUMBS_USER }","import { NAV, PORTALS, CRUMBS }"),
  ("  const Admin = portal === 'admin' ? AdminProvider : ConsultProvider      // admins have no private chats\n",""))
+s=re.sub(r"      \{portal !== 'admin' && <Link to=\{`\$\{base\}/messages`\}.*\n",'',s)      # administrators have no private chats
 s=s.replace("portal === 'user' ? { ...CRUMBS, ...CRUMBS_USER } : CRUMBS","CRUMBS").replace('<Admin>','<AdminProvider>').replace('</Admin>','</AdminProvider>')
 s=cut(s,'// Until an administrator approves the licence','// admin pages the signed-in admin has no permission for')
 s=re.sub(r"  const \{ user \} = useSession\(\)\n  if \(portal === 'lawyer'.*\n",'',s)

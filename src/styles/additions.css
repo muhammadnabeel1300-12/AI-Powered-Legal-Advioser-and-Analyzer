@@ -654,3 +654,34 @@ a.ref-tile:focus-visible{outline:3px solid #0B7F57;outline-offset:2px}
 .fact{display:flex;gap:12px;align-items:flex-start}.fact svg{color:#0B7F57;flex-shrink:0;margin-top:3px}.fact b{display:block;font-size:19px;line-height:1.3}.fact span{font-size:13px;color:#4C605B}.fact small{display:block;margin-top:3px;font-size:12px;color:#7A4F0E}.fact.bad b,.fact.bad svg{color:#9A2F28}
 
 input[type=file].input{padding:8px 10px;height:auto}
+
+/* Messages: private chat between a citizen and a lawyer (both portals) */
+.chat2{padding:0!important;display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);height:calc(100vh - 285px);min-height:430px;overflow:hidden}
+.chat2-list{border-right:1px solid var(--line);overflow-y:auto;background:var(--surface-2)}
+.chat2-search{margin:12px}
+.chat2 .hist-group{margin:10px 14px 6px}
+.chat2-row{display:flex;gap:10px;align-items:center;width:100%;padding:12px 14px;text-align:left;border-left:3px solid transparent}
+.chat2-row:hover{background:#EAF5EF}.chat2-row.on{background:#fff;border-left-color:#0B7F57}
+.chat2-row-t{flex:1;min-width:0;display:grid;gap:2px}.chat2-row-t b{font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat2-row-t small{font-size:12px;color:#50645F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat2-row.new b{font-weight:700}.chat2-row.new small{color:var(--text);font-weight:600}
+.chat2-row-r{display:grid;gap:4px;justify-items:end}.chat2-row-r>small{font-size:11px;color:#50645F;white-space:nowrap}.chat2-row-r>span{display:flex;gap:6px;align-items:center;color:#50645F}.chat2-row-r .ok{color:#0B7F57}
+.chat2-n,.tb-count{background:#0B7F57;color:#fff;font:700 11px/1 Poppins,sans-serif;border-radius:999px;min-width:19px;padding:4px 6px;text-align:center}
+.icon-btn:has(.tb-count){position:relative}.tb-count{position:absolute;top:0;right:-2px;padding:3px 5px;min-width:17px;font-size:10px}
+.chat2-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.chat2-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+.chat2-who{min-width:0;flex:0 1 auto}.chat2-who h2{font-size:15.5px;margin:0}.chat2-who small{font-size:12px;overflow-wrap:anywhere}.chat2-who a{color:#075F41;font-weight:600;text-decoration:underline}
+.chat2-acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}.chat2-back{display:none}
+.chat2 .req-sum{max-height:112px;overflow-y:auto;flex-shrink:0;overflow-wrap:anywhere}
+.chat2-docs{margin-top:6px}.chat2-docs summary{cursor:pointer;font-weight:600;font-size:12.5px}.chat2-docs .btn{margin:6px 6px 0 0}
+.chat2-thread{flex:1;min-height:0;overflow-y:auto;padding:16px 18px}
+.chat2-item{display:grid;margin-bottom:8px}.chat2-item .bubble{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.chat2-day{text-align:center;margin:6px 0 12px}.chat2-day span{background:#E3F5EC;color:#075F41;font-size:11.5px;font-weight:600;border-radius:999px;padding:4px 12px}
+.chat2-time{display:flex;gap:4px;justify-content:flex-end;align-items:center;font-size:11px;margin-top:3px;color:#50645F}.bubble.me .chat2-time{color:#fff}
+.chat2-write{display:flex;gap:8px;align-items:center;padding:12px;border-top:1px solid var(--line)}.chat2-write .input{flex:1;min-width:0}
+.chat2-closed{display:flex;gap:8px;align-items:center;padding:14px 16px;border-top:1px solid var(--line);font-size:13px;color:#50645F;margin:0}
+.chat2-req{padding:20px;overflow-y:auto;overflow-wrap:anywhere}.chat2-req h3{margin:16px 0 6px;font-size:15px}.chat2-req .kv{margin:16px 0}
+.chat2-lock{display:flex;gap:10px;align-items:center;background:#FFF8E6;border:1px solid #F0DDA8;border-radius:12px;padding:12px 14px;font-size:13.5px;font-weight:600}
+.chat2-answer{display:flex;gap:10px;margin-top:18px}
+.chat2 .locked{overflow-y:auto}
+@media(max-width:820px){.chat2{grid-template-columns:minmax(0,1fr);height:calc(100vh - 290px);min-height:380px}.page:has(.chat2.has-open) .ph-wrap{display:none}.chat2.has-open{height:calc(100vh - 150px)}.chat2.has-open .req-sum{max-height:64px}.chat2-thread{padding:12px}.chat2-list{border-right:0}.chat2-main{display:none}.chat2.has-open .chat2-list{display:none}.chat2.has-open .chat2-main{display:flex}.chat2-back{display:inline-flex}.chat2-acts{margin-left:0;width:100%}}

@@ -107,7 +107,7 @@ with sync_playwright() as p:
     def chat():
         go(cit,'/user/messages'); i=cit.locator('main textarea, main input:not([type=file]):not([type=search])').last; i.fill('Hello from the citizen'); i.press('Enter'); see(cit,'Hello from the citizen')
         cit.locator('main input[type=file]').first.set_input_files(pdf); cit.wait_for_timeout(1200)
-        go(law,'/lawyer/messages'); see(law,'Hello from the citizen'); see(law,'rent-agreement.pdf')
+        go(law,'/lawyer/messages'); see(law,'Hello from the citizen'); law.locator('.bubble-file',has_text='rent-agreement.pdf').first.wait_for(timeout=6000)
         with law.expect_download(): law.get_by_role('button',name='Download rent-agreement.pdf').click()
     step('chat and private file reach the lawyer',chat); cit.screenshot(path=S+'/cit_chat.png')
     def lcase():

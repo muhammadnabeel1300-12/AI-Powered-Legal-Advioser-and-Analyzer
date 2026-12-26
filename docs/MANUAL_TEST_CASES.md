@@ -46,3 +46,12 @@ Start the test environment with `start-test-env.bat` and use the accounts in `TE
 | TC-38 | Privacy | Download and delete my data | logged in as citizen | Settings, download my data, delete the account | File with the data; login no longer works | API, server |  |
 | TC-39 | Layout | Phone | width 375 | Open the main pages | No sideways scroll, menu works | browser |  |
 | TC-40 | Layout | Server is off | stop the server | Open the website | Clear "not available" page | not automatic |  |
+| TC-41 | Messages | Citizen sends a request | verified lawyer | Find Lawyer, open the profile, Request consultation | Lawyer's Messages shows 1 waiting request; citizen sees Pending | browser, server |  |
+| TC-42 | Messages | Locked before acceptance | request is pending | Open Messages as citizen and as lawyer | Lock icon, no field to write, server refuses with 409 | browser, server |  |
+| TC-43 | Messages | Accept | request is pending | Lawyer: Messages, Accept | Chat opens for both without a reload, status Accepted | browser, server |  |
+| TC-44 | Messages | Messages both ways | request accepted | Write as citizen, answer as lawyer | Both appear within a few seconds, with time and read mark | browser, server |  |
+| TC-45 | Messages | Unread count | request accepted, lawyer on another page | Citizen writes two messages | 2 next to Messages; gone after the chat is opened | browser, server |  |
+| TC-46 | Messages | Kept after logout | chat with messages | Log out, log in, open Messages | Whole conversation is there | browser, server |  |
+| TC-47 | Messages | Reject | request is pending | Lawyer: Reject with a reason | Rejected for both, reason shown to the citizen, chat stays locked | browser, server |  |
+| TC-48 | Messages | Strangers | chat between two people | Open its address as another lawyer or citizen | Nothing of the chat is shown, server answers 404 | browser, server |  |
+| TC-49 | Messages | No duplicates | open request | Send a second request to the same lawyer | Not possible, server answers 409 | browser, server |  |
