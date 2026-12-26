@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Laws } from '../pages/user/Extra'
+import { pending } from '../pages/shared/AiChat'
 
 const law = (id, title, legalArea, appliesIn) => ({ id, title, legalArea, appliesIn, year: 2000, type: 'Act', sectionCount: 3, officialUrl: 'https://x.pk/a' })
 const LIST = [law('1', 'Rent Act 2000', 'property', 'punjab'), law('2', 'Marriage Act 2000', 'family', 'pakistan'), law('3', 'Sindh Rent Act 2000', 'property', 'sindh')]
@@ -25,5 +26,18 @@ describe('View Laws', () => {
     serve(); show(); await screen.findByText('Rent Act 2000'); fireEvent.change(screen.getByLabelText('Search laws'), { target: { value: 'zzz' } }); fireEvent.click(screen.getByRole('button', { name: 'Search inside the laws' }))
     await screen.findByText(/No section matches/)
     cleanup(); vi.stubGlobal('fetch', async () => ({ ok: false, status: 500, json: async () => ({ detail: 'Server is down' }) })); show(); await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Server is down'))
+  })
+})
+
+describe('AI Legal Chat', () => {
+  const u = t => ({ m: { r: 'u', t } }), a = k => ({ m: { r: 'a', k } })
+  it('knows which question waits for an answer', () => {
+    expect(pending([])).toBe(null); expect(pending([u('Eviction'), a('l')])).toBe(null)
+    expect(pending([u('Eviction')])).toEqual({ q: 'Eviction', place: null })
+  })
+  it('a place answers the question before it, anything else is a new question', () => {
+    expect(pending([u('Eviction'), a('p'), u('Lahore')])).toEqual({ q: 'Eviction', place: 'punjab' })
+    expect(pending([u('Eviction'), a('p'), u('How do I get khula?')])).toEqual({ q: 'How do I get khula?', place: null })
+    expect(pending([u('Eviction'), a('l'), u('Lahore')])).toEqual({ q: 'Lahore', place: null })
   })
 })

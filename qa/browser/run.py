@@ -1,6 +1,6 @@
 """Runs all browser tests on a throwaway local database and writes qa/results/browser_report.html.
 
-    backend\\.venv\\Scripts\\python qa/browser/run.py          (the website must be built first: npm run build)
+    backend\\.venv\\Scripts\\python qa/browser/run.py [suite …]          (the website must be built first: npm run build)
 
 It starts its own server (8021) and websites (5291 and, when admin-panel/ exists, 5292) and stops them at the end.
 The database insaaf_e2e on this computer is emptied first. No other database is touched."""
@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BACK, OUT = ROOT / "backend", ROOT / "qa" / "results"
 VENV = BACK / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 PY = str(VENV) if VENV.exists() else sys.executable
-SUITES = ["super_admin", "operations", "library", "documents"]
+SUITES = ["super_admin", "operations", "library", "documents", "chat"]
+CHOSEN = [s for s in SUITES if s in sys.argv[1:]]            # none named: everything, with the older checks
 sys.path.insert(0, str(BACK))
 
 
@@ -72,13 +73,13 @@ def main():
                 extra[f"pages_{w}"] = flow("qa_pages.py", w).communicate(timeout=120)[0]
 
         with ThreadPoolExecutor(2) as pool:          # two browsers at a time: more of them slow an ordinary computer down so much that checks fail
-            jobs = [pool.submit(older), *[pool.submit(one, s) for s in SUITES]]
+            jobs = [*([] if CHOSEN else [pool.submit(older)]), *[pool.submit(one, s) for s in CHOSEN or SUITES]]
         [j.result() for j in jobs]
     finally:
         for p in started:
             p.terminate()
     rows = []
-    for s in SUITES:
+    for s in CHOSEN or SUITES:
         f = OUT / f"{s}.json"
         rows += json.loads(f.read_text(encoding="utf-8")) if f.exists() else [{"suite": s, "test": "the whole file", "result": "Not Tested", "info": "it did not finish"}]
     for s, text in extra.items():

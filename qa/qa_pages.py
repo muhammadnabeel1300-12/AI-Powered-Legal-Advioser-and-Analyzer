@@ -26,7 +26,7 @@ with sync_playwright() as p:
         go(g,u); g.fill('[name=email]',ident); g.fill('[name=password]',PW); g.locator('button[type=submit]').click()
     g=person(WHO); k=WHO
     login(g,'/admin/login' if k=='admin' else '/login',{'user':'qa.cit@example.com','lawyer':'qa.law@example.com','admin':'qa.super.1@example.com'}[k]); g.wait_for_url(f'**/{k}/dashboard')
-    P={'user':'dashboard advisor lawyers cases messages documents appointments payments settings notifications laws','lawyer':'dashboard analytics cases clients requests profile documents calendar appointments earnings reviews settings messages notifications','admin':'dashboard analytics users admins activity lawyer-decisions lawyers cases moderation ai-monitoring knowledge-base reports audit-log settings notifications'}
+    P={'user':'dashboard chat advisor lawyers cases messages documents appointments payments settings notifications laws','lawyer':'dashboard chat analytics cases clients requests profile documents calendar appointments earnings reviews settings messages notifications','admin':'dashboard analytics users admins activity lawyer-decisions lawyers cases moderation ai-monitoring knowledge-base reports audit-log settings notifications'}
     v=P[k]
     for x in v.split():
         def o():

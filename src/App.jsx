@@ -44,6 +44,8 @@ const MyDocuments = lazy(() => import('./pages/user/Documents').then(m => ({ def
 const LawyerSettings = lazy(() => import('./pages/lawyer/Other').then(m => ({ default: m.LawyerSettings })))
 const UserDashboard = lazy(() => import('./pages/user/Dashboard'))
 const Advisor = lazy(() => import('./pages/user/Advisor'))
+const CitizenChat = lazy(() => import('./pages/user/Chat'))
+const LawyerChat = lazy(() => import('./pages/lawyer/Chat'))
 const Marketplace = lazy(() => import('./pages/user/Lawyers').then(m => ({ default: m.Marketplace })))
 const PublicProfile = lazy(() => import('./pages/user/Lawyers').then(m => ({ default: m.PublicProfile })))
 const MyCases = lazy(() => import('./pages/user/Cases').then(m => ({ default: m.MyCases })))
@@ -110,6 +112,7 @@ export default function App() {
         <Route path="earnings" element={<Earnings />} />
         <Route path="reviews" element={<Reviews />} />
         <Route path="settings" element={<LawyerSettings />} />
+        <Route path="chat" element={<LawyerChat />} />
         <Route path="messages" element={<LawyerMessages />} />
         <Route path="notifications" element={<Notifications portal="lawyer" />} />
         <Route path="*" element={<NotFound />} />
@@ -117,6 +120,7 @@ export default function App() {
       <Route path="/user" element={<Shell portal="user" />}>
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<UserDashboard />} />
+        <Route path="chat" element={<CitizenChat />} />
         <Route path="advisor" element={<Advisor />} />
         <Route path="analyzer" element={<Navigate to="/user/advisor" replace />} />
         <Route path="lawyers" element={<Marketplace />} />

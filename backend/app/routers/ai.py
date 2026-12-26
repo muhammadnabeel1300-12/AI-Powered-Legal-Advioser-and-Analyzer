@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from pymongo.database import Database
 
 from ..db import get_db
-from ..deps import citizen
+from ..deps import citizen, must_be_approved, require_role
 from ..utils import Page, found, now, oid, out, paged
 from ..config import settings
 from ..security import take
@@ -20,6 +20,14 @@ from ..services import doc_reader, law_search, storage
 from ..services.activity import audit
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
+
+
+def asker(user: dict = Depends(require_role("citizen", "lawyer")), db: Database = Depends(get_db)) -> dict:
+    """Citizens and approved lawyers use the same assistant. Each account reaches only its own conversations."""
+    must_be_approved(db, user)
+    return user
+
+
 GENERATOR = {"name": "client-prototype", "version": "1"}
 
 
@@ -129,19 +137,24 @@ def _cited(db: Database, cites: list[Citation]) -> bool:
     return bool(cites)
 
 
+def _own(user: dict) -> dict:
+    """The person's own conversations in their own role. Conversations from before lawyers had a chat have no role: they are citizens'."""
+    return {"userId": user["_id"], "userRole": {"$in": ["citizen", None]} if user["role"] == "citizen" else user["role"]}
+
+
 def _session(db: Database, user: dict, sid: str) -> dict:
-    return found(db.ai_sessions.find_one({"_id": oid(sid, "Conversation"), "userId": user["_id"]}), "Conversation")
+    return found(db.ai_sessions.find_one({"_id": oid(sid, "Conversation"), **_own(user)}), "Conversation")
 
 
 @router.post("/ask")
-def ask(body: AskIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+def ask(body: AskIn, user: dict = Depends(asker), db: Database = Depends(get_db)):
     """The sections that match a question, word for word. The place is read from the question when it is not given."""
     place = body.place or law_search.place_in(body.question)
     return {**law_search.search(db, body.question, place), "place": place, "canExplain": settings.explains}
 
 
 @router.post("/explain")
-def explain(body: ExplainIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+def explain(body: ExplainIn, user: dict = Depends(asker), db: Database = Depends(get_db)):
     """Simple words for sections already found. The text comes from the verified library, never from the browser."""
     secs = []
     for r in body.sections:
@@ -179,32 +192,32 @@ def match_document(body: MatchIn, user: dict = Depends(citizen), db: Database = 
 
 
 @router.post("/sessions", status_code=201)
-def new_session(body: SessionIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+def new_session(body: SessionIn, user: dict = Depends(asker), db: Database = Depends(get_db)):
     case_id = None
     if body.caseId:
         case_id = found(db.cases.find_one({"ownerId": user["_id"], "caseNumber": body.caseId.upper()}), "Case")["_id"]
     t = now()
-    doc = {"userId": user["_id"], "mode": body.mode, "title": body.title.strip(), "legalArea": body.legalArea, "topic": body.topic,
+    doc = {"userId": user["_id"], "userRole": user["role"], "mode": body.mode, "title": body.title.strip(), "legalArea": body.legalArea, "topic": body.topic,
            "caseId": case_id, "status": "active", "messageCount": 0, "lastMessageAt": None, "createdAt": t, "updatedAt": t}
     doc["_id"] = db.ai_sessions.insert_one(doc).inserted_id
     return out(doc)
 
 
 @router.get("/sessions")
-def list_sessions(p: Page = Depends(), status: str = Query("active", pattern="^(active|archived)$"), user: dict = Depends(citizen), db: Database = Depends(get_db)):
-    q = {"userId": user["_id"], "status": status}
+def list_sessions(p: Page = Depends(), status: str = Query("active", pattern="^(active|archived)$"), user: dict = Depends(asker), db: Database = Depends(get_db)):
+    q = {**_own(user), "status": status}
     return paged(db.ai_sessions.find(q).sort("updatedAt", -1).skip(p.skip).limit(p.limit), db.ai_sessions.count_documents(q), p)
 
 
 @router.get("/sessions/{sid}")
-def get_session(sid: str, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+def get_session(sid: str, user: dict = Depends(asker), db: Database = Depends(get_db)):
     s = _session(db, user, sid)
     msgs = list(db.ai_messages.find({"sessionId": s["_id"]}).sort("createdAt", 1).limit(1000))
     return {**out(s), "messages": out(msgs)}
 
 
 @router.patch("/sessions/{sid}")
-def update_session(sid: str, body: SessionPatch, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+def update_session(sid: str, body: SessionPatch, user: dict = Depends(asker), db: Database = Depends(get_db)):
     s = _session(db, user, sid)
     upd = body.model_dump(exclude_none=True)
     if upd:
@@ -213,8 +226,8 @@ def update_session(sid: str, body: SessionPatch, user: dict = Depends(citizen), 
 
 
 @router.delete("/sessions/{sid}", status_code=204)
-def delete_session(sid: str, user: dict = Depends(citizen), db: Database = Depends(get_db)):
-    """The citizen deletes their own conversation history (privacy, NFR-03)."""
+def delete_session(sid: str, user: dict = Depends(asker), db: Database = Depends(get_db)):
+    """A person deletes their own conversation history (privacy, NFR-03)."""
     s = _session(db, user, sid)
     db.ai_messages.delete_many({"sessionId": s["_id"]})
     db.ai_sessions.delete_one({"_id": s["_id"]})
@@ -222,7 +235,7 @@ def delete_session(sid: str, user: dict = Depends(citizen), db: Database = Depen
 
 
 @router.post("/sessions/{sid}/messages", status_code=201)
-def add_turn(sid: str, body: TurnIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+def add_turn(sid: str, body: TurnIn, user: dict = Depends(asker), db: Database = Depends(get_db)):
     s = _session(db, user, sid)
     attachments = []
     for d in body.attachments:
@@ -239,7 +252,7 @@ def add_turn(sid: str, body: TurnIn, user: dict = Depends(citizen), db: Database
 
 
 @router.post("/messages/{mid}/feedback")
-def feedback(mid: str, body: FeedbackIn, user: dict = Depends(citizen), db: Database = Depends(get_db)):
+def feedback(mid: str, body: FeedbackIn, user: dict = Depends(asker), db: Database = Depends(get_db)):
     res = db.ai_messages.update_one({"_id": oid(mid, "Message"), "userId": user["_id"], "role": "assistant"},
                                     {"$set": {"feedback": {"helpful": body.helpful, "at": now()}}})
     if not res.matched_count:

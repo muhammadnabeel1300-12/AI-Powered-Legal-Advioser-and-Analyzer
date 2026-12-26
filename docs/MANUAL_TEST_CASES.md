@@ -46,3 +46,12 @@ Start the test environment with `start-test-env.bat` and use the accounts in `TE
 | TC-38 | Privacy | Download and delete my data | logged in as citizen | Settings, download my data, delete the account | File with the data; login no longer works | API, server |  |
 | TC-39 | Layout | Phone | width 375 | Open the main pages | No sideways scroll, menu works | browser |  |
 | TC-40 | Layout | Server is off | stop the server | Open the website | Clear "not available" page | not automatic |  |
+| TC-41 | AI Legal Chat, both portals | Send and answer | logged in, verified laws | Open AI Legal Chat, ask "My landlord wants me to leave the shop", choose Punjab | Own bubble, loading sign, sections quoted, time under each message | browser |  |
+| TC-42 | AI Legal Chat, both portals | New Chat and history | one conversation exists | New Chat, ask another question | Both conversations in Chat history, newest first | browser |  |
+| TC-43 | AI Legal Chat, both portals | Continue | one conversation exists | Open it from the history, ask again | New answer below the old ones | browser |  |
+| TC-44 | AI Legal Chat, both portals | Kept after logout | one conversation exists | Log out, log in, open AI Legal Chat | The whole conversation is there | browser |  |
+| TC-45 | AI Legal Chat, both portals | Rename, search, delete | two conversations | Rename one, search for it, delete it | Found by the new name, then gone | browser |  |
+| TC-46 | AI Legal Chat, both portals | Other person's conversation | one citizen and one lawyer conversation | Open the address of the other person's conversation | "This conversation is not in your account" | browser |  |
+| TC-47 | AI Legal Chat, both portals | Lost connection | logged in | Cut the connection, ask, connect again, Try again | Question is kept and answered | browser |  |
+| TC-48 | AI Legal Chat, both portals | Phone, tablet, laptop | one conversation exists | Open the page at 375, 820 and 1100 | No sideways scroll, history opens on a phone | browser |  |
+| TC-49 | AI Legal Chat | Lawyer not approved yet | lawyer waiting for approval | Open AI Legal Chat | "Your licence is being checked", the server refuses too | browser, server |  |

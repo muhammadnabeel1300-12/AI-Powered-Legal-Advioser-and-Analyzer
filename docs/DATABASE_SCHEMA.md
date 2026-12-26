@@ -253,6 +253,7 @@ Indexes: `conversation_time` (conversationId, createdAt)
 | Field | Type | R | Rules |
 |---|---|---|---|
 | userId | objectId | R |  |
+| userRole | string |  | `citizen`, `lawyer` (may be empty) |
 | mode | string | R | `agent`, `chat` |
 | title | string | R | 1 to 120 |
 | legalArea | string |  | `property`, `family` (may be empty) |
