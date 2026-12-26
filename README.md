@@ -13,7 +13,6 @@ A web platform that helps people in Pakistan understand **property** and **famil
 ## What it does
 
 **Citizen portal**
-- AI Legal Chat (citizen and lawyer portal): one conversation page with chat history, New Chat and times. It uses the same assistant and the same saved conversations; each person opens only their own. Lawyers need approval first.
 - Ask AI Assistant: quotes the sections that match a question, with a link to the official text. Agent mode also shows its steps and suggests verified lawyers. Attach a document to find sections on the same subject.
 - Find a Lawyer: verified lawyers only, filtered by city, with fee and experience. Book a consultation with explicit consent for what is shared.
 - Messages open only after the lawyer accepts. Documents are shared privately inside that chat.

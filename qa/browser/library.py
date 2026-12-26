@@ -20,7 +20,7 @@ with suite("library") as run:
     r2.get_by_role('button',name='Mark verified').click(); a.wait_for_timeout(700)
     open(T,'a').write(' The fine is five hundred rupees.')
     r2.get_by_role('button',name='Replace the text').click(); a.set_input_files('input[type=file]',T); a.get_by_role('button',name='Read the file').click(); a.get_by_text('0 new, 1 changed, 0 no longer').wait_for(); a.get_by_role('button',name='Save this text').click(); a.get_by_text('Version 2 of').first.wait_for(); a.wait_for_timeout(500)
-    r2.get_by_text('Awaiting Review').wait_for(); run.check('changed law waits for review',r2.get_by_text('Awaiting Review').count()==1)
+    run.check('changed law waits for review',r2.get_by_text('Awaiting Review').count()==1)
     r2.get_by_role('button',name='Read the text').click(); a.get_by_text('Source, amendments and versions').click(); a.get_by_role('button',name='Show version 1').click(); a.get_by_text('Changed after it: 3').wait_for(); run.check('earlier version kept',True)
     g.reload(); g.get_by_label('Search laws').fill('punishment for theft'); g.get_by_role('button',name='Search inside the laws').click(); g.get_by_text('sections found').wait_for(); run.check('search inside laws',g.locator('.res-card',has_text='379').count()>=1); run.shot(g,'kb_search')
     g.goto(SITE+'/user/advisor'); t=g.locator('textarea').first; t.fill('someone gave me a cheque and it bounced'); t.press('Enter'); g.get_by_text('Sections found').wait_for(); run.check('assistant quotes the Penal Code',g.locator('.res-card',has_text='489F').count()==1); run.check('no lawyer list for a general law',g.get_by_text('ask a lawyer who handles such cases').count()==1); run.shot(g,'kb_ask')

@@ -112,16 +112,16 @@ In the tables, `?` marks a field that may be left out.
 
 | Endpoint | Who | What it does | Body |
 |---|---|---|---|
-| `POST /api/ai/ask` | Citizen or Lawyer | The sections that match a question, word for word. | question, place? |
-| `POST /api/ai/explain` | Citizen or Lawyer | Simple words for sections already found. | question, sections, language? |
+| `POST /api/ai/ask` | Citizen | The sections that match a question, word for word. | question, place? |
+| `POST /api/ai/explain` | Citizen | Simple words for sections already found. | question, sections, language? |
 | `POST /api/ai/match-document` | Citizen | Reads the citizen's own document (PDF, Word or text) and finds the sections on the same subject. | documentId, sessionId?, place?, ocrText? |
-| `POST /api/ai/sessions` | Citizen or Lawyer | New session | mode?, title?, legalArea?, topic?, caseId? |
-| `GET /api/ai/sessions` | Citizen or Lawyer | List sessions |  |
-| `GET /api/ai/sessions/{sid}` | Citizen or Lawyer | Get session |  |
-| `PATCH /api/ai/sessions/{sid}` | Citizen or Lawyer | Update session | title?, status?, mode?, legalArea?, uiState? |
-| `DELETE /api/ai/sessions/{sid}` | Citizen or Lawyer | A person deletes their own conversation history (privacy, NFR-03). |  |
-| `POST /api/ai/sessions/{sid}/messages` | Citizen or Lawyer | Add turn | role, content, citations?, attachments?, steps?, display? |
-| `POST /api/ai/messages/{mid}/feedback` | Citizen or Lawyer | Feedback | helpful |
+| `POST /api/ai/sessions` | Citizen | New session | mode?, title?, legalArea?, topic?, caseId? |
+| `GET /api/ai/sessions` | Citizen | List sessions |  |
+| `GET /api/ai/sessions/{sid}` | Citizen | Get session |  |
+| `PATCH /api/ai/sessions/{sid}` | Citizen | Update session | title?, status?, mode?, legalArea?, uiState? |
+| `DELETE /api/ai/sessions/{sid}` | Citizen | The citizen deletes their own conversation history (privacy, NFR-03). |  |
+| `POST /api/ai/sessions/{sid}/messages` | Citizen | Add turn | role, content, citations?, attachments?, steps?, display? |
+| `POST /api/ai/messages/{mid}/feedback` | Citizen | Feedback | helpful |
 | `POST /api/ai/analyses` | Citizen | Stores the sections found for a document. | documentId, sessionId?, caseId?, extractionMethod?, applicableSections?, summary? |
 | `GET /api/ai/analyses` | Citizen | My analyses |  |
 

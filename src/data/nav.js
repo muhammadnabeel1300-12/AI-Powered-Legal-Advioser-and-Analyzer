@@ -12,8 +12,7 @@ export const NAV = {
   user: [
     { group: 'Main', items: [
       { to: 'dashboard', label: 'Dashboard', icon: Home },
-      { to: 'chat', label: 'AI Legal Chat', icon: MessageCircle },
-      { to: 'advisor', label: 'Ask AI Assistant', icon: Bot },
+      { to: 'advisor', label: 'AI Chat', icon: MessageCircle },
       { to: 'cases', label: 'Track Case', icon: SearchCheck },
       { to: 'lawyers', label: 'Find Lawyer', icon: Users },
       { to: 'documents', label: 'My Documents', icon: FileText },
@@ -28,7 +27,6 @@ export const NAV = {
   lawyer: [
     { group: 'Practice', items: [
       { to: 'dashboard', label: 'Dashboard', icon: Home },
-      { to: 'chat', label: 'AI Legal Chat', icon: MessageCircle },
       { to: 'profile', label: 'My Profile', icon: UserRound },
       { to: 'cases', label: 'My Cases', icon: Briefcase },
       { to: 'appointments', label: 'Appointments', icon: CalendarDays },
@@ -71,9 +69,9 @@ export const NAV = {
 
 // readable names for breadcrumbs and page titles
 export const CRUMBS = {
-  dashboard: 'Dashboard', complaints: 'Complaints', system: 'System', advisor: 'Ask AI Assistant', chat: 'AI Legal Chat', cases: 'Cases', lawyers: 'Lawyers', notifications: 'Notifications', settings: 'Settings',
+  dashboard: 'Dashboard', complaints: 'Complaints', system: 'System', advisor: 'Ask AI Assistant', cases: 'Cases', lawyers: 'Lawyers', notifications: 'Notifications', settings: 'Settings',
   laws: 'View Laws', messages: 'Messages', analytics: 'Analytics', users: 'Users', moderation: 'Moderation', 'ai-monitoring': 'AI Monitoring',
   'knowledge-base': 'Legal Knowledge Base', reports: 'Reports', 'audit-log': 'Audit Log', requests: 'Consultation Requests', clients: 'Clients',
   calendar: 'Calendar', profile: 'My Profile', documents: 'Documents', admins: 'Admin Management', appointments: 'Appointments', activity: 'Admin Activity Log', 'lawyer-decisions': 'Lawyer Approvals', earnings: 'Earnings', reviews: 'Reviews',
 }
-export const CRUMBS_USER = { cases: 'Track Case', lawyers: 'Find Lawyer', settings: 'Profile', documents: 'My Documents', appointments: 'My Appointments', payments: 'Payment History' }
+export const CRUMBS_USER = { cases: 'Track Case', lawyers: 'Find Lawyer', settings: 'Profile', advisor: 'AI Chat', documents: 'My Documents', appointments: 'My Appointments', payments: 'Payment History' }

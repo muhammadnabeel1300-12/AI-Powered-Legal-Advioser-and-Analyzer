@@ -261,8 +261,7 @@ V["messages"] = obj(["conversationId", "senderId", "body", "createdAt"], {
 })
 
 V["ai_sessions"] = obj(["userId", "mode", "title", "status", "messageCount", "createdAt", "updatedAt"], {
-    "userId": t(OID), "userRole": e(["citizen", "lawyer"], nullable=True),       # none: a citizen's conversation from before lawyers had a chat
-    "mode": e(AI_MODES), "title": s(1, 120),
+    "userId": t(OID), "mode": e(AI_MODES), "title": s(1, 120),
     "legalArea": e(LEGAL_AREAS, nullable=True), "topic": opt(STR, maxLength=80), "caseId": opt(OID),
     "status": e(["active", "archived"]), "messageCount": t(INT, minimum=0), "lastMessageAt": opt(DATE),
     "uiState": opt("object"),                 # small client view state (mode, area, follow-up step); no document text
@@ -526,7 +525,7 @@ ROLE_DEFS = [
     {"code": "citizen", "name": "Citizen", "portal": "user", "description": "Asks the AI, manages own cases, documents and consultations.",
      "permissions": ["self.profile", "self.cases", "self.documents", "self.ai", "self.consultations", "self.appointments", "self.payments", "self.reviews"]},
     {"code": "lawyer", "name": "Lawyer", "portal": "lawyer", "description": "Verified professional. Handles consultations, cases and appointments.",
-     "permissions": ["self.profile", "lawyer.requests", "lawyer.cases", "lawyer.appointments", "lawyer.earnings", "self.documents", "self.ai"]},
+     "permissions": ["self.profile", "lawyer.requests", "lawyer.cases", "lawyer.appointments", "lawyer.earnings", "self.documents"]},
     {"code": "admin", "name": "Permissioned Admin", "portal": "admin", "description": "Only the modules a Super Admin granted.", "permissions": []},
     {"code": "super_admin", "name": "Super Admin", "portal": "admin", "description": "Full access, manages administrators.", "permissions": ALL_PERMISSIONS},
 ]

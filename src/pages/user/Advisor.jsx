@@ -11,17 +11,17 @@ import { api } from '../../lib/api'
 import { lawLines, secWord } from '../../lib/law'
 import { readScan } from '../../lib/ocr'
 
-export const PLACES = [['punjab', 'Punjab'], ['islamabad', 'Islamabad'], ['sindh', 'Sindh'], ['kp', 'Khyber Pakhtunkhwa'], ['balochistan', 'Balochistan'], ['other', 'Another area']]
-export const placeFrom = t => /islamabad/i.test(t) ? 'islamabad' : /punjab|lahore|rawalpindi|faisalabad|multan/i.test(t) ? 'punjab' : /sindh|karachi|hyderabad|sukkur/i.test(t) ? 'sindh' : /\bkpk?\b|khyber|pakhtunkhwa|peshawar|swat/i.test(t) ? 'kp' : /baloch|quetta/i.test(t) ? 'balochistan' : /another|other|gilgit|kashmir/i.test(t) ? 'other' : null
+const PLACES = [['punjab', 'Punjab'], ['islamabad', 'Islamabad'], ['sindh', 'Sindh'], ['kp', 'Khyber Pakhtunkhwa'], ['balochistan', 'Balochistan'], ['other', 'Another area']]
+const placeFrom = t => /islamabad/i.test(t) ? 'islamabad' : /punjab|lahore|rawalpindi|faisalabad|multan/i.test(t) ? 'punjab' : /sindh|karachi|hyderabad|sukkur/i.test(t) ? 'sindh' : /\bkpk?\b|khyber|pakhtunkhwa|peshawar|swat/i.test(t) ? 'kp' : /baloch|quetta/i.test(t) ? 'balochistan' : /another|other|gilgit|kashmir/i.test(t) ? 'other' : null
 const AREA = { property: 'Property law', family: 'Family law', general: 'General law' }
 const APPLIES = { punjab: 'Applies in Punjab', islamabad: 'Applies in Islamabad', sindh: 'Applies in Sindh', kp: 'Applies in Khyber Pakhtunkhwa', balochistan: 'Applies in Balochistan', pakistan: 'Federal law', punjab_version: 'Federal law, Punjab version' }
-export const ROMAN = /\b(hai|hain|mera|meri|mere|mujhe|nahi|nahin|kya|kaise|raha|rahi|karna|chahiye|ghar se|shohar|biwi|kiraya|zameen)\b/i
+const ROMAN = /\b(hai|hain|mera|meri|mere|mujhe|nahi|nahin|kya|kaise|raha|rahi|karna|chahiye|ghar se|shohar|biwi|kiraya|zameen)\b/i
 const EXAMPLES = ['My landlord wants me to leave the shop', 'How do I apply for khula?', 'My brothers are not giving me my share in our father’s property']
 // verified lawyers of the matched area, best rated first (from the server)
 const topRecs = (list, area) => list.filter(l => l.status === 'Verified' && l.areas.includes(area)).sort((a, b) => b.rating - a.rating || b.exp - a.exp).slice(0, 3)
 
 // What the assistant says when it has no section to show. It never guesses.
-export const NOTHING = {
+const NOTHING = {
   greeting: 'Hello! Tell me what happened in your own words, for example “My landlord wants me to leave the shop” or “My husband does not pay maintenance”. I will find the sections of Pakistani law on that subject.',
   outside: 'I only cover property and family law in Pakistan, so I cannot help with this question. For other matters, please speak to a qualified lawyer.',
   no_match: 'I could not find a section that clearly matches your question, and I do not guess. Please add a little more detail: what happened, who is involved (landlord, husband, brother, buyer) and what you want to do.',
@@ -89,7 +89,7 @@ function Lawyers({ area, onConnect, nav, problem }) {
 }
 
 // An answer: the sections found (quoted), then lawyers in Agent mode. m.file: the answer is about a document.
-export function Answer({ m, onSrc, onConnect, nav, toast, onVote, problem, pro }) {
+function Answer({ m, onSrc, onConnect, nav, toast, onVote, problem }) {
   const doc = m.k === 'd'
   const copy = () => { navigator.clipboard?.writeText(m.secs.map(x => `${x.act}, section ${x.sectionNo} (${x.heading || ''})\n${x.quote}\n${x.officialUrl}`).join('\n\n')); toast('Sections copied') }
   return (
@@ -97,7 +97,7 @@ export function Answer({ m, onSrc, onConnect, nav, toast, onVote, problem, pro }
       <Who mode={m.mode}>{doc && <Badge tone="info" icon={FileText}>Document check</Badge>}</Who>
       {m.urgent && <div className="callout danger" role="alert" style={{ marginBottom: 10 }}><AlertTriangle size={16} /><span>If you are in danger now, call the police on <b>15</b> first.</span></div>}
       <div className="ans-block ans-sum">{doc ? <>I read the text of <b>{m.name}</b>{m.ocr ? ` from the picture${m.ocr.pages > m.ocr.read ? ` (first ${m.ocr.read} of ${m.ocr.pages} pages)` : ''}, so some words may be misread,` : ''} and searched for sections on the same subject. </> : null}
-        {m.secs.length === 1 ? 'This section' : `These ${m.secs.length} sections`} of verified {AREA[m.area]?.toLowerCase() || 'law'} {m.secs.length === 1 ? 'is' : 'are'} the closest match. The text is quoted word for word. {pro ? 'How it applies depends on the facts of the matter. Check the official text for later amendments.' : 'How it applies to you depends on your facts, so check with a lawyer before you act.'}</div>
+        {m.secs.length === 1 ? 'This section' : `These ${m.secs.length} sections`} of verified {AREA[m.area]?.toLowerCase() || 'law'} {m.secs.length === 1 ? 'is' : 'are'} the closest match. The text is quoted word for word. How it applies to you depends on your facts, so check with a lawyer before you act.</div>
       {m.words?.length > 0 && <InSimpleWords m={m} onSrc={onSrc} />}
       {m.place === 'other' && <div className="callout gold" style={{ fontSize: 12.5, marginBottom: 10 }}><AlertTriangle size={15} color="var(--gold)" /><span>I do not have the regional laws of your area. Only laws made for all of Pakistan are shown, some in the version used in Punjab.</span></div>}
       <div className="ans-block ans-law"><h5><ScrollText size={13} />Sections found ({m.secs.length})</h5>
@@ -109,7 +109,7 @@ export function Answer({ m, onSrc, onConnect, nav, toast, onVote, problem, pro }
   )
 }
 
-export function Note({ m, children }) {
+function Note({ m, children }) {
   return <div className="msg-a"><Who mode={m.mode} />{m.urgent && <div className="callout danger" role="alert" style={{ marginBottom: 10 }}><AlertTriangle size={16} /><span>If you are in danger now, call the police on <b>15</b> first.</span></div>}<div className="ans-block ans-sum">{m.t}{children}</div></div>
 }
 
@@ -121,7 +121,7 @@ function InSimpleWords({ m, onSrc }) {
 }
 
 // The whole section, from the verified library
-export function SectionText({ x }) {
+function SectionText({ x }) {
   const [d, setD] = useState(null); const [err, setErr] = useState('')
   useEffect(() => { let on = true; api.get(`/laws/${x.sourceId}/sections`).then(r => on && setD(r)).catch(e => on && setErr(e.message)); return () => { on = false } }, [x.sourceId])
   const s = d?.sections.find(y => y.sectionNo === x.sectionNo)
@@ -139,12 +139,11 @@ export function SectionText({ x }) {
 // Previous conversations: stored per account in MongoDB (ai_sessions + ai_messages)
 const DAY = 86400000
 const titleOf = msgs => { const u = msgs.find(m => m.r === 'u'); if (!u) return 'New conversation'; const t = u.file && /check this document/i.test(u.t) ? `Document check: ${u.file}` : u.t; return t.length > 44 ? t.slice(0, 42).trimEnd() + '…' : t }
-export const sameDay = (a, b) => a.toDateString() === b.toDateString()
-const asked = c => c.asked ?? c.msgs.filter(m => m.r === 'u').length
+const sameDay = (a, b) => a.toDateString() === b.toDateString()
 const groupOf = at => { const d = new Date(at), n = new Date(); if (sameDay(d, n)) return 'Today'; if (sameDay(d, new Date(n - DAY))) return 'Yesterday'; return n - d < 7 * DAY ? 'Previous 7 days' : 'Older' }
 const timeOf = at => groupOf(at) === 'Today' ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' })
 
-export function HistList({ convs, activeId, onOpen, onRename, onDelete }) {
+function HistList({ convs, activeId, onOpen, onRename, onDelete }) {
   const [q, setQ] = useState(''); const [menu, setMenu] = useState(null); const [edit, setEdit] = useState(null)
   useEffect(() => { if (!menu) return; const h = e => !e.target.closest('.hist-menu, .hist-more') && setMenu(null); document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h) }, [menu])
   const list = [...convs].sort((a, b) => b.at - a.at).filter(c => c.title.toLowerCase().includes(q.toLowerCase()))
@@ -161,7 +160,7 @@ export function HistList({ convs, activeId, onOpen, onRename, onDelete }) {
           {edit?.id === c.id ? <input className="input hist-edit" autoFocus value={edit.t} maxLength={60} aria-label="Conversation name" onChange={e => setEdit({ ...edit, t: e.target.value })} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEdit(null) }} /> :
             <button className="hist-open" onClick={() => onOpen(c)} aria-current={c.id === activeId ? 'true' : undefined}>
               <span className="hist-title">{c.title}</span>
-              <small>{timeOf(c.at)}{c.mode && ` · ${c.mode === 'chat' ? 'Chat mode' : 'Agent mode'}`} · {asked(c)} message{asked(c) === 1 ? '' : 's'}</small>
+              <small>{timeOf(c.at)} · {c.mode === 'chat' ? 'Chat mode' : 'Agent mode'} · {c.msgs.filter(m => m.r === 'u').length} message{c.msgs.filter(m => m.r === 'u').length === 1 ? '' : 's'}</small>
             </button>}
           {edit?.id !== c.id && <button className="ra hist-more" aria-label={`Options for ${c.title}`} aria-haspopup="true" aria-expanded={menu === c.id} onClick={() => setMenu(menu === c.id ? null : c.id)}><MoreHorizontal size={16} /></button>}
           {menu === c.id && <div className="hist-menu" role="menu">
@@ -177,13 +176,13 @@ export function HistList({ convs, activeId, onOpen, onRename, onDelete }) {
 // readable text of one chat message, stored in MongoDB next to the display data the page needs to redraw it
 const textOf = m => m.secs ? (m.k === 'd' ? `Sections on the subject of ${m.name}: ` : 'Sections found: ') + m.secs.map(x => `${x.act}, section ${x.sectionNo} (${x.heading || ''})`).join('; ')
   : (m.t || '') + (m.file ? ` [attached: ${m.file}]` : '')
-export const toServer = m => {
+const toServer = m => {
   const { instant, docId, ...display } = m
   return { role: m.r === 'u' ? 'user' : 'assistant', content: textOf(m).slice(0, 20000), display, attachments: docId ? [docId] : [],
     citations: (m.secs || []).map(x => ({ act: x.act, section: x.sectionNo, quote: x.quote.slice(0, 600) })), steps: m.steps || [] }
 }
 // answers saved by the old sample version had no real source: they are shown as plain text, marked as samples
-export const redraw = m => m.role === 'user' ? (m.display || { r: 'u', t: m.content }) : m.display?.secs || ['n', 'p'].includes(m.display?.k) ? m.display : { r: 'a', k: 'n', t: `Old sample answer, not from a verified law: ${m.content}` }
+const redraw = m => m.role === 'user' ? (m.display || { r: 'u', t: m.content }) : m.display?.secs || ['n', 'p'].includes(m.display?.k) ? m.display : { r: 'a', k: 'n', t: `Old sample answer, not from a verified law: ${m.content}` }
 const fromServer = s => ({ id: s.id, title: s.title, renamed: true, at: new Date(s.updatedAt).getTime(), mode: s.mode, ...(s.uiState || {}), phase: s.uiState?.phase === 'place' ? 'place' : 'idle', msgs: s.messages.map(redraw) })
 
 export default function Advisor() {

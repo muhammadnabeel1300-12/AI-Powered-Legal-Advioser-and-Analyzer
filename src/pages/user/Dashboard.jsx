@@ -6,7 +6,7 @@ import { firstName } from '../../lib/api'
 
 // citizen dashboard: welcome band and four big actions (reference picture)
 const TILES = [
-  { to: '/user/advisor', icon: MessageCircle, t: 'Ask AI Assistant', d: 'Get instant legal help' },
+  { to: '/user/advisor', icon: MessageCircle, t: 'AI Chat', d: 'Get instant legal help' },
   { to: '/user/cases', icon: Search, t: 'Track Case', d: 'Check your case status' },
   { to: '/user/lawyers', icon: Users, t: 'Find Lawyer', d: 'Connect with experts' },
   { to: '/user/documents', icon: FileText, t: 'My Documents', d: 'Manage your files' },
